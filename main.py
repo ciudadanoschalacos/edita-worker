@@ -122,6 +122,11 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
 
     max_cards = 6 if modalidad == "faceless" else 4
     max_brolls = 4 if modalidad == "faceless" else 2
+    layout_rule = (
+        '"fullscreen"'
+        if modalidad == "faceless"
+        else '"split" o "fullscreen" (usa "split" para mostrar la escena arriba y la persona abajo, o "fullscreen" para impacto total)'
+    )
 
     prompt_llm = (
         f"Eres un director de arte de video y motion graphics en Remotion (modalidad: '{modalidad}'). "
@@ -135,7 +140,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         f"       * 'pills': cuando menciona 3 categorías, herramientas o conceptos en serie. Requiere 'title' (1-2 palabras en mayúsculas) e 'items': lista de exactamente 3 palabras/frases cortas.\n"
         f"       * 'stat': cuando dice una cifra, porcentaje, precio o dato numérico real mencionado en el audio. Requiere 'statValue' (ej: '10X', '95%', 'S/ 19') y 'title' (máx 4 palabras).\n"
         f"       * 'hero_title': para un concepto central potente o gancho. Requiere 'title' (máx 4 palabras en mayúsculas) y 'subtitle' (frase corta cursiva de máx 5 palabras).\n"
-        f"   - 'layout': {'\"fullscreen\"' if modalidad == 'faceless' else '\"split\" o \"fullscreen\" (usa \"split\" para mostrar la escena arriba y la persona abajo, o \"fullscreen\" para impacto total)'}\n\n"
+        f"   - 'layout': {layout_rule}\n\n"
         f"2. 'clips': máximo {max_brolls} momentos para insertar video de apoyo (B-roll) donde NO haya una tarjeta activa. "
         f"Cada objeto: {{'start': float, 'duration': 3.0, 'query': '2 palabras en inglés para Pixabay'}}.\n\n"
         f"Regla estricta: NO inventes números ni datos que no estén en el texto.\n"
@@ -193,7 +198,6 @@ def process_video_job(codigo: str):
                     f.write(file_bytes)
                 print(f"[{codigo}] 3. Video crudo descargado ({len(file_bytes)} bytes)", flush=True)
 
-                # Reencuadre CFR 30fps + audio limpio de estudio
                 vf_main = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},fps=30,format=yuv420p"
                 af_studio = "aresample=async=1:first_pts=0,highpass=f=80,lowpass=f=13000,loudnorm=I=-16:TP=-1.5:LRA=11"
                 run_cmd([
@@ -206,7 +210,6 @@ def process_video_job(codigo: str):
                     cut_path
                 ])
 
-                # Transcribir con Groq Whisper
                 run_cmd(["ffmpeg", "-y", "-threads", "2", "-i", cut_path, "-vn", "-acodec", "libmp3lame", "-q:a", "4", audio_path])
                 with open(audio_path, "rb") as af:
                     transcription = groq_client.audio.transcriptions.create(
@@ -221,7 +224,6 @@ def process_video_job(codigo: str):
                 full_text = getattr(transcription, "text", "")
                 print(f"[{codigo}] 4. Transcripción lista ({len(words)} palabras)", flush=True)
 
-                # Cortar silencios > 0.65s manteniendo sincronización A/V
                 if len(words) > 2:
                     speech_segments = []
                     seg_start = max(0.0, float(words[0]["start"]) - 0.15)
@@ -274,7 +276,6 @@ def process_video_job(codigo: str):
                         if adjusted_words:
                             words = adjusted_words
 
-                # Subir video base limpio a Storage y borrar el crudo para ahorrar espacio
                 base_storage_path = f"{codigo}/base_cut.mp4"
                 with open(cut_path, "rb") as bf:
                     supabase.storage.from_("videos-editados").upload(
@@ -297,7 +298,6 @@ def process_video_job(codigo: str):
                 if not guion_texto:
                     raise ValueError("El pedido faceless no tiene guion_texto")
 
-                # Si el cliente escribió solo una idea corta (< 35 palabras), expandir a guion viral
                 if len(guion_texto.split()) < 35:
                     print(f"[{codigo}] Expandiendo idea corta a guion narrativo...", flush=True)
                     script_chat = openai_client.chat.completions.create(
@@ -323,7 +323,6 @@ def process_video_job(codigo: str):
                 print(f"[{codigo}] Generando voz en off con {voice_id}...", flush=True)
                 words = asyncio.run(synthesize_tts_with_words(full_text, voice_id, tts_raw_path))
 
-                # Si Edge-TTS no devolvió WordBoundary, respaldar con Groq Whisper
                 if not words:
                     with open(tts_raw_path, "rb") as af:
                         tr = groq_client.audio.transcriptions.create(
@@ -335,7 +334,6 @@ def process_video_job(codigo: str):
                         )
                     words = getattr(tr, "words", []) or []
 
-                # Normalizar volumen de voz estilo estudio
                 run_cmd([
                     "ffmpeg", "-y", "-threads", "2", "-i", tts_raw_path,
                     "-af", "loudnorm=I=-15:TP=-1.5:LRA=11",
