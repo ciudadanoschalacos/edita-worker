@@ -15,7 +15,7 @@ import { loadFont as loadAnton } from '@remotion/google-fonts/Anton';
 import { loadFont as loadJakarta } from '@remotion/google-fonts/PlusJakartaSans';
 
 const { fontFamily: antonFont } = loadAnton();
-const { fontFamily: jakartaFont } = loadJakarta('normal', { weights: ['700', '800'] });
+const { fontFamily: jakartaFont } = loadJakarta('normal', { weights: ['700', '800', '900'] });
 
 export interface WordItem {
   word: string;
@@ -57,7 +57,7 @@ const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
           top: `${y}%`,
           width: i % 3 === 0 ? 3 : 2,
           height: i % 2 === 0 ? 48 : 32,
-          backgroundColor: 'rgba(186, 230, 253, 0.62)',
+          backgroundColor: 'rgba(224, 242, 254, 0.72)',
           borderRadius: 99,
           transform: 'rotate(14deg)',
         }}
@@ -115,7 +115,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
       >
         <path
           d="M0,30 Q150,0 300,30 T600,30 T900,30 T1200,30 L1200,220 L0,220 Z"
-          fill="rgba(14, 165, 233, 0.42)"
+          fill="rgba(56, 189, 248, 0.48)"
         />
       </svg>
       <svg
@@ -131,7 +131,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
       >
         <path
           d="M0,25 Q150,55 300,25 T600,25 T900,25 T1200,25 L1200,220 L0,220 Z"
-          fill="rgba(2, 132, 199, 0.52)"
+          fill="rgba(14, 165, 233, 0.58)"
         />
       </svg>
       <div
@@ -141,7 +141,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
           left: 0,
           right: 0,
           bottom: 0,
-          background: 'linear-gradient(180deg, rgba(2,132,199,0.52) 0%, rgba(3,105,161,0.78) 100%)',
+          background: 'linear-gradient(180deg, rgba(14,165,233,0.58) 0%, rgba(2,132,199,0.82) 100%)',
         }}
       />
     </div>
@@ -167,13 +167,13 @@ const LevelGaugeOverlay: React.FC<{
         width: 74,
         height: 360,
         backgroundColor: 'rgba(15, 23, 42, 0.86)',
-        border: '3px solid rgba(56, 189, 248, 0.85)',
+        border: '3px solid rgba(56, 189, 248, 0.9)',
         borderRadius: 20,
         padding: 10,
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'flex-end',
-        boxShadow: '0 18px 45px rgba(0,0,0,0.65)',
+        boxShadow: '0 18px 45px rgba(0,0,0,0.45)',
         zIndex: 35,
       }}
     >
@@ -181,7 +181,7 @@ const LevelGaugeOverlay: React.FC<{
         style={{
           width: '100%',
           height: `${fill}%`,
-          background: 'linear-gradient(180deg, #ef4444 0%, #0ea5e9 100%)',
+          background: 'linear-gradient(180deg, #ef4444 0%, #38bdf8 100%)',
           borderRadius: 12,
         }}
       />
@@ -191,8 +191,9 @@ const LevelGaugeOverlay: React.FC<{
           top: -42,
           right: 0,
           backgroundColor: '#ef4444',
+          border: '2px solid #ffffff',
           color: '#fff',
-          fontWeight: 800,
+          fontWeight: 900,
           fontSize: 20,
           padding: '4px 12px',
           borderRadius: 10,
@@ -231,7 +232,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  // Movimiento de cámara más dinámico (zoom + paneo + flotación suave)
+  // Movimiento de cámara 2.5D dinámico (zoom + paneo + flotación suave)
   const floatY = Math.sin(localFrame / 14) * 8;
   let scale = 1.08;
   let translateX = 0;
@@ -261,7 +262,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
   const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 4, chunkIndex * 4 + 4) : [];
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#09090b', fontFamily: jakartaFont }}>
+    <AbsoluteFill style={{ backgroundColor: '#56a8f5', fontFamily: jakartaFont }}>
       {audioUrl && <Audio src={audioUrl} volume={1} />}
 
       <Loop durationInFrames={240}>
@@ -303,11 +304,11 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       )}
 
-      {/* Viñeta para legibilidad de subtítulos */}
+      {/* Viñeta ligera para conservar el cielo azul luminoso y alegre */}
       <AbsoluteFill
         style={{
           background:
-            'linear-gradient(180deg, rgba(9,9,11,0.75) 0%, rgba(9,9,11,0.04) 30%, rgba(9,9,11,0.04) 76%, rgba(9,9,11,0.65) 100%)',
+            'linear-gradient(180deg, rgba(9,9,11,0.18) 0%, rgba(9,9,11,0) 25%, rgba(9,9,11,0) 80%, rgba(9,9,11,0.22) 100%)',
           pointerEvents: 'none',
         }}
       />
@@ -323,7 +324,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
           left: 0,
           right: 0,
           height: 8,
-          backgroundColor: 'rgba(255,255,255,0.18)',
+          backgroundColor: 'rgba(255,255,255,0.28)',
           zIndex: 50,
         }}
       >
@@ -336,7 +337,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       </div>
 
-      {/* Subtítulos superiores con resaltado en caja roja */}
+      {/* Subtítulos superiores estilo infografía: borde negro grueso + píldora rojo coral con borde blanco */}
       {currentChunk.length > 0 && (
         <div
           style={{
@@ -346,8 +347,9 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             right: 44,
             display: 'flex',
             justifyContent: 'center',
+            alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 10,
             zIndex: 40,
           }}
         >
@@ -358,14 +360,17 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
                 key={i}
                 style={{
                   color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: isVertical ? 52 : 40,
+                  fontWeight: 900,
+                  fontSize: isVertical ? 54 : 42,
                   lineHeight: 1.15,
-                  padding: '4px 14px',
-                  borderRadius: 10,
-                  backgroundColor: isActive ? '#dc2626' : 'rgba(9, 9, 11, 0.55)',
-                  textShadow: '0 3px 12px rgba(0,0,0,0.85)',
-                  transform: `scale(${isActive ? 1.07 : 1})`,
+                  padding: isActive ? '2px 16px' : '2px 6px',
+                  borderRadius: 14,
+                  backgroundColor: isActive ? '#ef4444' : 'transparent',
+                  border: isActive ? '3px solid #ffffff' : '3px solid transparent',
+                  WebkitTextStroke: isActive ? '0px' : '2.5px #09090b',
+                  paintOrder: 'stroke fill',
+                  textShadow: '0 4px 10px rgba(0,0,0,0.65)',
+                  transform: `scale(${isActive ? 1.06 : 1})`,
                 }}
               >
                 {w.word.trim()}
@@ -393,7 +398,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             borderRadius: 14,
             letterSpacing: 2,
             textTransform: 'uppercase',
-            boxShadow: '0 20px 50px rgba(0,0,0,0.65)',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.55)',
             zIndex: 45,
           }}
         >
