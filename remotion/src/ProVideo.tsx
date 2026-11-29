@@ -3,6 +3,8 @@ import {
   AbsoluteFill,
   OffthreadVideo,
   Audio,
+  Sequence,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
   spring,
@@ -28,6 +30,11 @@ export interface CardItem {
   theme?: 'tech' | 'growth' | 'urgent' | 'creative';
   surface?: 'dark' | 'light';
   type?:
+    | 'coin_badge'
+    | 'clock_timer'
+    | 'waveform_timeline'
+    | 'typewriter_box'
+    | 'deliverables_stack'
     | 'donut'
     | 'bars'
     | 'checklist'
@@ -65,7 +72,7 @@ export interface ProVideoProps {
 const THEME_PALETTES = {
   urgent: { accent: '#e11d48', secondary: '#fb7185', glow: 'rgba(225, 29, 72, 0.35)' },
   growth: { accent: '#10b981', secondary: '#facc15', glow: 'rgba(16, 185, 129, 0.35)' },
-  tech: { accent: '#2563eb', secondary: '#38bdf8', glow: 'rgba(56, 189, 248, 0.35)' },
+  tech: { accent: '#3b82f6', secondary: '#38bdf8', glow: 'rgba(59, 130, 246, 0.35)' },
   creative: { accent: '#9333ea', secondary: '#f59e0b', glow: 'rgba(147, 51, 234, 0.35)' },
 };
 
@@ -81,8 +88,8 @@ const EditorialBackdrop: React.FC<{
     <AbsoluteFill
       style={{
         background: isLight
-          ? 'radial-gradient(circle at 50% 25%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%)'
-          : `radial-gradient(circle at 25% 20%, #172554 0%, #09090b 55%, #18181b 100%)`,
+          ? 'radial-gradient(circle at 50% 35%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%)'
+          : 'radial-gradient(circle at 30% 20%, #172554 0%, #09090b 55%, #050507 100%)',
       }}
     >
       <div
@@ -90,8 +97,8 @@ const EditorialBackdrop: React.FC<{
           position: 'absolute',
           inset: -32,
           backgroundImage: isLight
-            ? 'radial-gradient(rgba(15, 23, 42, 0.14) 1.5px, transparent 1.5px)'
-            : 'radial-gradient(rgba(255, 255, 255, 0.13) 1.5px, transparent 1.5px)',
+            ? 'radial-gradient(rgba(15, 23, 42, 0.13) 1.5px, transparent 1.5px)'
+            : 'radial-gradient(rgba(255, 255, 255, 0.14) 1.5px, transparent 1.5px)',
           backgroundSize: '32px 32px',
           transform: `translate(${offset}px, ${offset}px)`,
         }}
@@ -99,15 +106,15 @@ const EditorialBackdrop: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: '18%',
+          top: '45%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          width: 680,
-          height: 680,
+          width: 720,
+          height: 720,
           borderRadius: 999,
           background: accentGlow,
-          filter: 'blur(120px)',
-          opacity: isLight ? 0.25 : 0.45,
+          filter: 'blur(130px)',
+          opacity: isLight ? 0.22 : 0.48,
         }}
       />
     </AbsoluteFill>
@@ -151,7 +158,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         })
       : undefined;
 
-  const palette = THEME_PALETTES[activeCard?.theme || 'urgent'];
+  const palette = THEME_PALETTES[activeCard?.theme || 'tech'];
   const isLightScene = Boolean(activeCard) && activeCard?.surface === 'light';
 
   const isSplitMode =
@@ -167,10 +174,9 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     config: { damping: 16, stiffness: 150 },
   });
 
-  // Destello sutil (Wipe flash) en los primeros 6 frames de cada escena
   const transitionFlash =
-    activeCard && sceneLocalFrame < 7
-      ? interpolate(sceneLocalFrame, [0, 6], [0.22, 0], {
+    activeCard && sceneLocalFrame < 6
+      ? interpolate(sceneLocalFrame, [0, 5], [0.2, 0], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         })
@@ -184,11 +190,6 @@ export const ProVideo: React.FC<ProVideoProps> = ({
   const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 3) : -1;
   const currentChunk =
     chunkIndex >= 0 ? words.slice(chunkIndex * 3, chunkIndex * 3 + 3) : [];
-
-  const isPowerWord = (raw: string) => {
-    const clean = raw.replace(/[.,!?¡¿"']/g, '').trim();
-    return /\d|%|\+|\$|S\//.test(clean) || clean.length >= 8;
-  };
 
   const renderEditorialStage = (card: CardItem, fullScreen: boolean) => {
     const dur = card.duration || 3.4;
@@ -210,7 +211,390 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         ? Math.max(8, Math.round((dur * fps * 0.65) / items.length))
         : 12;
 
-    // 1. ANILLO RADIAL ANIMADO (DONUT CHART SVG)
+    // 1. MONEDA / PRECIO 3D BRILLANTE (COIN_BADGE)
+    if (cType === 'coin_badge') {
+      const floatY = Math.sin(localFrame / 7) * 10;
+      const shineX = interpolate(localFrame % 45, [0, 45], [-160, 260]);
+      return (
+        <div
+          style={{
+            transform: `translateY(${(1 - enter) * 30 + floatY}px) scale(${0.86 + 0.14 * enter})`,
+            opacity: enter * exit,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 24,
+          }}
+        >
+          <div
+            style={{
+              width: fullScreen ? (isVertical ? 280 : 210) : 175,
+              height: fullScreen ? (isVertical ? 280 : 210) : 175,
+              borderRadius: 999,
+              background: 'linear-gradient(145deg, #fde047 0%, #eab308 55%, #a16207 100%)',
+              border: '10px solid #fef08a',
+              boxShadow: '0 26px 70px rgba(234, 179, 8, 0.45), inset 0 4px 18px rgba(255,255,255,0.65)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                top: -40,
+                left: shineX,
+                width: 65,
+                height: 360,
+                background: 'rgba(255, 255, 255, 0.42)',
+                transform: 'rotate(25deg)',
+              }}
+            />
+            <span
+              style={{
+                fontFamily: antonFont,
+                fontSize: fullScreen ? (isVertical ? 94 : 68) : 56,
+                color: '#422006',
+                letterSpacing: -1,
+              }}
+            >
+              {card.statValue || 'S/ 24'}
+            </span>
+          </div>
+          <div
+            style={{
+              backgroundColor: 'rgba(250, 204, 21, 0.16)',
+              border: '2px solid #facc15',
+              color: '#fef08a',
+              fontFamily: antonFont,
+              fontSize: fullScreen ? (isVertical ? 44 : 34) : 28,
+              padding: '8px 28px',
+              borderRadius: 16,
+              textTransform: 'uppercase',
+              letterSpacing: 1.2,
+            }}
+          >
+            {card.title}
+          </div>
+        </div>
+      );
+    }
+
+    // 2. RELOJ ANIMADO DE VELOCIDAD (CLOCK_TIMER)
+    if (cType === 'clock_timer') {
+      const minuteAngle = localFrame * 14;
+      const hourAngle = localFrame * 2.5;
+      return (
+        <div
+          style={{
+            transform: `scale(${0.88 + 0.12 * enter})`,
+            opacity: enter * exit,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 22,
+          }}
+        >
+          <div style={{ position: 'relative', width: 250, height: 250 }}>
+            <svg width="250" height="250" viewBox="0 0 250 250">
+              <circle
+                cx="125"
+                cy="125"
+                r="105"
+                fill="rgba(15, 23, 42, 0.85)"
+                stroke={palette.secondary}
+                strokeWidth="12"
+              />
+              {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
+                <line
+                  key={deg}
+                  x1="125"
+                  y1="30"
+                  x2="125"
+                  y2="42"
+                  stroke="#94a3b8"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  transform={`rotate(${deg} 125 125)`}
+                />
+              ))}
+              <line
+                x1="125"
+                y1="125"
+                x2="125"
+                y2="68"
+                stroke="#ffffff"
+                strokeWidth="8"
+                strokeLinecap="round"
+                transform={`rotate(${hourAngle} 125 125)`}
+              />
+              <line
+                x1="125"
+                y1="125"
+                x2="125"
+                y2="46"
+                stroke={palette.accent}
+                strokeWidth="6"
+                strokeLinecap="round"
+                transform={`rotate(${minuteAngle} 125 125)`}
+              />
+              <circle cx="125" cy="125" r="10" fill="#facc15" />
+            </svg>
+          </div>
+          <div
+            style={{
+              fontFamily: antonFont,
+              fontSize: fullScreen ? (isVertical ? 82 : 60) : 48,
+              color: '#facc15',
+              lineHeight: 1,
+            }}
+          >
+            {card.statValue || '3 MIN'}
+          </div>
+          <div
+            style={{
+              fontFamily: antonFont,
+              fontSize: fullScreen ? (isVertical ? 40 : 30) : 26,
+              color: inkColor,
+              textTransform: 'uppercase',
+              letterSpacing: 1,
+            }}
+          >
+            {card.title}
+          </div>
+        </div>
+      );
+    }
+
+    // 3. ONDAS DE AUDIO + TIMELINE SINCRONIZADO (WAVEFORM_TIMELINE)
+    if (cType === 'waveform_timeline') {
+      const barsCount = 26;
+      const tags = items.length > 0 ? items : ['VOZ IA', 'TIEMPOS', 'RENDER'];
+      return (
+        <div
+          style={{
+            width: isVertical ? '86%' : '62%',
+            opacity: enter * exit,
+            transform: `translateY(${(1 - enter) * 28}px)`,
+            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+            border: `2px solid ${palette.secondary}`,
+            borderRadius: 28,
+            padding: '28px 30px',
+            boxShadow: '0 26px 65px rgba(0,0,0,0.65)',
+          }}
+        >
+          <div
+            style={{
+              fontFamily: antonFont,
+              fontSize: fullScreen ? 46 : 34,
+              color: '#ffffff',
+              textAlign: 'center',
+              marginBottom: 20,
+              textTransform: 'uppercase',
+            }}
+          >
+            {card.title}
+          </div>
+          {/* Ondas reactivas */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              height: 110,
+              marginBottom: 20,
+            }}
+          >
+            {Array.from({ length: barsCount }).map((_, idx) => {
+              const wave =
+                22 +
+                Math.abs(Math.sin(localFrame * 0.28 + idx * 0.65)) * 75 *
+                  Math.sin((idx / barsCount) * Math.PI);
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    width: 10,
+                    height: Math.max(14, wave),
+                    borderRadius: 99,
+                    background: `linear-gradient(180deg, ${palette.secondary} 0%, ${palette.accent} 100%)`,
+                  }}
+                />
+              );
+            })}
+          </div>
+          {/* Bloques de timeline */}
+          <div style={{ display: 'flex', gap: 10 }}>
+            {tags.slice(0, 3).map((tag, idx) => {
+              const activeBlock = localFrame >= idx * stepInterval;
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    flex: 1,
+                    backgroundColor: activeBlock ? palette.accent : '#1e293b',
+                    color: '#ffffff',
+                    padding: '12px 10px',
+                    borderRadius: 12,
+                    textAlign: 'center',
+                    fontFamily: antonFont,
+                    fontSize: 22,
+                    letterSpacing: 0.8,
+                    border: '1px solid rgba(255,255,255,0.2)',
+                  }}
+                >
+                  {tag}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    // 4. TERMINAL / PROMPT ESCRIBIÉNDOSE LETRA A LETRA (TYPEWRITER_BOX)
+    if (cType === 'typewriter_box') {
+      const fullPhrase = card.subtitle || card.title || 'Automatiza tus videos con IA';
+      const charsToShow = Math.min(
+        fullPhrase.length,
+        Math.floor((localFrame / Math.max(1, dur * fps * 0.6)) * fullPhrase.length) + 1
+      );
+      const typed = fullPhrase.slice(0, charsToShow);
+      const cursorOn = Math.floor(localFrame / 8) % 2 === 0;
+
+      return (
+        <div
+          style={{
+            width: isVertical ? '86%' : '62%',
+            opacity: enter * exit,
+            transform: `scale(${0.92 + 0.08 * enter})`,
+            backgroundColor: '#0f172a',
+            border: '2px solid rgba(56, 189, 248, 0.7)',
+            borderRadius: 24,
+            padding: '26px 30px',
+            boxShadow: '0 26px 70px rgba(0,0,0,0.72)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 18,
+              color: '#38bdf8',
+              fontSize: 18,
+              fontWeight: 800,
+              letterSpacing: 1,
+            }}
+          >
+            <span>●</span>
+            <span>{card.title.toUpperCase()}</span>
+          </div>
+          <div
+            style={{
+              backgroundColor: '#020617',
+              borderRadius: 16,
+              padding: '22px 24px',
+              fontFamily: 'monospace',
+              fontSize: fullScreen ? (isVertical ? 34 : 26) : 22,
+              fontWeight: 700,
+              color: '#f8fafc',
+              minHeight: 110,
+              display: 'flex',
+              alignItems: 'center',
+            }}
+          >
+            <span>
+              <span style={{ color: '#38bdf8', marginRight: 10 }}>&gt;</span>
+              {typed}
+              <span
+                style={{
+                  display: 'inline-block',
+                  width: 12,
+                  height: 30,
+                  backgroundColor: cursorOn ? '#facc15' : 'transparent',
+                  marginLeft: 6,
+                  verticalAlign: 'middle',
+                }}
+              />
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    // 5. PILA DE ENTREGABLES CON ICONOS Y CHECKS (DELIVERABLES_STACK)
+    if (cType === 'deliverables_stack' && items.length > 0) {
+      const badgeColors = ['#3b82f6', '#10b981', '#f59e0b', '#e11d48'];
+      return (
+        <div
+          style={{
+            width: isVertical ? '85%' : '56%',
+            opacity: enter * exit,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 14,
+          }}
+        >
+          <div
+            style={{
+              fontFamily: antonFont,
+              fontSize: fullScreen ? (isVertical ? 58 : 44) : 38,
+              color: inkColor,
+              textAlign: 'center',
+              textTransform: 'uppercase',
+              marginBottom: 6,
+            }}
+          >
+            {card.title}
+          </div>
+          {items.slice(0, 4).map((it, idx) => {
+            const rowSpring = spring({
+              frame: Math.max(0, localFrame - idx * stepInterval),
+              fps,
+              config: { damping: 13, stiffness: 165 },
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  backgroundColor: light ? '#ffffff' : 'rgba(24, 24, 27, 0.94)',
+                  borderRadius: 18,
+                  padding: '16px 22px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  boxShadow: '0 14px 35px rgba(0,0,0,0.28)',
+                  border: light ? '1px solid #e2e8f0' : '1px solid rgba(255,255,255,0.12)',
+                  opacity: rowSpring,
+                  transform: `translateX(${(1 - rowSpring) * -36}px)`,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <span
+                    style={{
+                      width: 16,
+                      height: 16,
+                      borderRadius: 6,
+                      backgroundColor: badgeColors[idx % badgeColors.length],
+                    }}
+                  />
+                  <span style={{ fontWeight: 800, fontSize: fullScreen ? 28 : 22, color: inkColor }}>
+                    {it}
+                  </span>
+                </div>
+                <span style={{ color: '#22c55e', fontWeight: 900, fontSize: 26 }}>✓</span>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // 6. ANILLO RADIAL ANIMADO (DONUT CHART SVG)
     if (cType === 'donut') {
       const pct = Math.min(100, Math.max(5, card.numericPercent || 85));
       const animPct = Math.round(pct * Math.min(1, enter));
@@ -288,7 +672,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 2. BARRAS COMPARATIVAS ANIMADAS (BARS)
+    // 7. BARRAS COMPARATIVAS ANIMADAS (BARS)
     if (cType === 'bars') {
       const leftLabel = items[0] || 'Antes';
       const rightLabel = items[1] || 'Con IA';
@@ -345,13 +729,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               <span style={{ fontWeight: 800, fontSize: 22, color: subInkColor }}>{leftLabel}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <div
-                style={{
-                  fontFamily: antonFont,
-                  fontSize: 34,
-                  color: palette.accent,
-                }}
-              >
+              <div style={{ fontFamily: antonFont, fontSize: 34, color: palette.accent }}>
                 {card.statValue || '10X'}
               </div>
               <div
@@ -369,7 +747,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 3. CHECKLIST EN TARJETA BLANCA
+    // 8. CHECKLIST EN TARJETA BLANCA
     if (cType === 'checklist' && items.length > 0) {
       return (
         <div
@@ -456,7 +834,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 4. PÍLDORAS CON PUNTO DE ACENTO
+    // 9. PÍLDORAS CON PUNTO DE ACENTO
     if (cType === 'pills' && items.length > 0) {
       return (
         <div
@@ -531,7 +909,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 5. VENTANA MACOS INTERACTIVA CON CURSOR (WINDOW_UI)
+    // 10. VENTANA MACOS INTERACTIVA CON CURSOR (WINDOW_UI)
     if (cType === 'window_ui') {
       const cursorMove = interpolate(localFrame, [0, Math.round(dur * fps * 0.7)], [0, 1], {
         extrapolateLeft: 'clamp',
@@ -642,7 +1020,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 6. COMPARATIVA ANTES VS DESPUÉS
+    // 11. COMPARATIVA ANTES VS DESPUÉS
     if (cType === 'comparison' && items.length >= 2) {
       const secondAppear = spring({
         frame: Math.max(0, localFrame - Math.round(dur * fps * 0.42)),
@@ -709,7 +1087,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 7. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO PLAYFAIR CURSIVA (HERO TITLE)
+    // 12. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO PLAYFAIR CURSIVA (HERO TITLE)
     return (
       <div
         style={{
@@ -863,14 +1241,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: 0,
+            top: isFaceless && isVertical ? 140 : 0,
             left: 0,
             right: 0,
             bottom: isSplitMode ? (isVertical ? '52%' : '55%') : 0,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            paddingBottom: isFaceless && isVertical ? 140 : 0,
             zIndex: 30,
           }}
         >
@@ -890,14 +1267,15 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         />
       )}
 
-      {/* Subtítulos Dinámicos Adaptados al Fondo (Claro u Oscuro) */}
+      {/* Subtítulos Dinámicos con Bounding Box Azul de Editor (Estilo Claude) */}
       {currentChunk.length > 0 && (
         <div
           style={{
             position: 'absolute',
+            top: isFaceless && isVertical ? 135 : undefined,
             bottom: isFaceless
               ? isVertical
-                ? 210
+                ? undefined
                 : 75
               : isSplitMode
               ? isVertical
@@ -906,8 +1284,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               : isVertical
               ? 210
               : 68,
-            left: 40,
-            right: 40,
+            left: 44,
+            right: 44,
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -918,37 +1296,42 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         >
           {currentChunk.map((w, i) => {
             const isActive = currentTime >= w.start && currentTime <= w.end + 0.16;
-            const power = isPowerWord(w.word);
             const onLight = isFaceless && isLightScene;
 
             const textColor = onLight
               ? isActive
-                ? palette.accent
-                : '#0f172a'
+                ? '#0f172a'
+                : '#475569'
               : isActive
-              ? power
-                ? '#facc15'
-                : '#ffffff'
-              : 'rgba(255,255,255,0.92)';
+              ? '#ffffff'
+              : 'rgba(255,255,255,0.85)';
 
             return (
               <span
                 key={i}
                 style={{
+                  position: 'relative',
                   color: textColor,
                   fontWeight: 800,
-                  fontSize: isVertical ? 54 : 42,
+                  fontSize: isVertical ? 52 : 42,
                   lineHeight: 1.15,
-                  textShadow: onLight
-                    ? '0 2px 10px rgba(255,255,255,0.9)'
-                    : '0 4px 18px rgba(0, 0, 0, 0.95), 0 2px 4px rgba(0,0,0,1)',
-                  borderBottom: isActive
-                    ? `5px solid ${palette.accent}`
-                    : '5px solid transparent',
-                  paddingBottom: 2,
-                  transform: `scale(${isActive ? 1.07 : 1})`,
+                  padding: '4px 12px',
+                  border: isActive
+                    ? '2.5px solid #3b82f6'
+                    : '2.5px solid transparent',
+                  backgroundColor: isActive
+                    ? 'rgba(59, 130, 246, 0.14)'
+                    : 'transparent',
                 }}
               >
+                {isActive && (
+                  <>
+                    <span style={{ position: 'absolute', top: -5, left: -5, width: 8, height: 8, backgroundColor: '#3b82f6' }} />
+                    <span style={{ position: 'absolute', top: -5, right: -5, width: 8, height: 8, backgroundColor: '#3b82f6' }} />
+                    <span style={{ position: 'absolute', bottom: -5, left: -5, width: 8, height: 8, backgroundColor: '#3b82f6' }} />
+                    <span style={{ position: 'absolute', bottom: -5, right: -5, width: 8, height: 8, backgroundColor: '#3b82f6' }} />
+                  </>
+                )}
                 {w.word.trim()}
               </span>
             );
