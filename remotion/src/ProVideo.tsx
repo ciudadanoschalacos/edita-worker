@@ -3,6 +3,7 @@ import {
   AbsoluteFill,
   OffthreadVideo,
   Audio,
+  Loop,
   Sequence,
   staticFile,
   useCurrentFrame,
@@ -30,6 +31,9 @@ export interface CardItem {
   theme?: 'tech' | 'growth' | 'urgent' | 'creative';
   surface?: 'dark' | 'light';
   type?:
+    | 'line_chart'
+    | 'gauge_meter'
+    | 'funnel_stage'
     | 'coin_badge'
     | 'clock_timer'
     | 'waveform_timeline'
@@ -70,10 +74,10 @@ export interface ProVideoProps {
 }
 
 const THEME_PALETTES = {
-  urgent: { accent: '#e11d48', secondary: '#fb7185', glow: 'rgba(225, 29, 72, 0.35)' },
-  growth: { accent: '#10b981', secondary: '#facc15', glow: 'rgba(16, 185, 129, 0.35)' },
-  tech: { accent: '#3b82f6', secondary: '#38bdf8', glow: 'rgba(59, 130, 246, 0.35)' },
-  creative: { accent: '#9333ea', secondary: '#f59e0b', glow: 'rgba(147, 51, 234, 0.35)' },
+  urgent: { accent: '#e11d48', secondary: '#fb7185', glow: 'rgba(225, 29, 72, 0.38)' },
+  growth: { accent: '#10b981', secondary: '#facc15', glow: 'rgba(16, 185, 129, 0.38)' },
+  tech: { accent: '#3b82f6', secondary: '#38bdf8', glow: 'rgba(59, 130, 246, 0.38)' },
+  creative: { accent: '#9333ea', secondary: '#f59e0b', glow: 'rgba(147, 51, 234, 0.38)' },
 };
 
 const EditorialBackdrop: React.FC<{
@@ -158,7 +162,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         })
       : undefined;
 
-const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES] || THEME_PALETTES.tech;
+  const palette =
+    THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES] || THEME_PALETTES.tech;
   const isLightScene = Boolean(activeCard) && activeCard?.surface === 'light';
 
   const isSplitMode =
@@ -200,6 +205,12 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       extrapolateRight: 'clamp',
     });
 
+    // Paralaje 3D continuo sutil
+    const tiltY = Math.sin(localFrame / 18) * 3.5;
+    const tiltX = Math.cos(localFrame / 22) * 2.5;
+    const floatY = Math.sin(localFrame / 14) * 5;
+    const tiltTransform = `perspective(1000px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) translateY(${floatY}px)`;
+
     const cType = card.type || 'hero_title';
     const items = card.items || [];
     const light = card.surface === 'light';
@@ -211,14 +222,189 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
         ? Math.max(8, Math.round((dur * fps * 0.65) / items.length))
         : 12;
 
-    // 1. MONEDA / PRECIO 3D BRILLANTE (COIN_BADGE)
+    // 1. GRÁFICO DE CURVA EXPONENCIAL (LINE_CHART)
+    if (cType === 'line_chart') {
+      const drawProgress = interpolate(localFrame, [0, Math.round(dur * fps * 0.55)], [0, 1], {
+        extrapolateLeft: 'clamp',
+        extrapolateRight: 'clamp',
+      });
+      const pathLen = 520;
+      const dashOffset = pathLen * (1 - drawProgress);
+      return (
+        <div
+          style={{
+            width: isVertical ? '86%' : '60%',
+            opacity: enter * exit,
+            transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
+            backgroundColor: light ? '#ffffff' : 'rgba(15, 23, 42, 0.92)',
+            border: `2px solid ${palette.accent}`,
+            borderRadius: 28,
+            padding: '28px 30px',
+            boxShadow: '0 26px 65px rgba(0,0,0,0.55)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <span style={{ fontFamily: antonFont, fontSize: fullScreen ? 42 : 32, color: inkColor, textTransform: 'uppercase' }}>
+              {card.title}
+            </span>
+            <span
+              style={{
+                backgroundColor: palette.accent,
+                color: '#ffffff',
+                fontFamily: antonFont,
+                fontSize: 30,
+                padding: '4px 16px',
+                borderRadius: 12,
+              }}
+            >
+              {card.statValue || '+300%'}
+            </span>
+          </div>
+          <svg width="100%" height="210" viewBox="0 0 460 210">
+            <defs>
+              <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor={palette.secondary} />
+                <stop offset="100%" stopColor={palette.accent} />
+              </linearGradient>
+            </defs>
+            <line x1="20" y1="180" x2="440" y2="180" stroke={light ? '#cbd5e1' : '#334155'} strokeWidth="2" />
+            <line x1="20" y1="115" x2="440" y2="115" stroke={light ? '#e2e8f0' : '#1e293b'} strokeWidth="1.5" strokeDasharray="6 6" />
+            <line x1="20" y1="50" x2="440" y2="50" stroke={light ? '#e2e8f0' : '#1e293b'} strokeWidth="1.5" strokeDasharray="6 6" />
+            <path
+              d="M 25 170 Q 150 155, 235 105 T 430 28"
+              fill="none"
+              stroke="url(#lineGrad)"
+              strokeWidth="10"
+              strokeLinecap="round"
+              strokeDasharray={pathLen}
+              strokeDashoffset={dashOffset}
+            />
+            {drawProgress > 0.92 && (
+              <circle cx="430" cy="28" r="12" fill={palette.secondary} stroke="#ffffff" strokeWidth="4" />
+            )}
+          </svg>
+        </div>
+      );
+    }
+
+    // 2. VELOCÍMETRO / MEDIDOR DE RENDIMIENTO (GAUGE_METER)
+    if (cType === 'gauge_meter') {
+      const targetPct = Math.min(98, Math.max(65, card.numericPercent || 94));
+      const needleAngle = interpolate(enter, [0, 1], [-85, -85 + (170 * targetPct) / 100]);
+      return (
+        <div
+          style={{
+            opacity: enter * exit,
+            transform: `${tiltTransform} scale(${0.9 + 0.1 * enter})`,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 16,
+          }}
+        >
+          <svg width="340" height="200" viewBox="0 0 340 200">
+            <path
+              d="M 30 175 A 140 140 0 0 1 310 175"
+              fill="none"
+              stroke={light ? '#cbd5e1' : '#1e293b'}
+              strokeWidth="26"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 30 175 A 140 140 0 0 1 310 175"
+              fill="none"
+              stroke={palette.accent}
+              strokeWidth="26"
+              strokeLinecap="round"
+              strokeDasharray="440"
+              strokeDashoffset={440 * (1 - (targetPct / 100) * Math.min(1, enter))}
+            />
+            <line
+              x1="170"
+              y1="175"
+              x2="170"
+              y2="60"
+              stroke={inkColor}
+              strokeWidth="8"
+              strokeLinecap="round"
+              transform={`rotate(${needleAngle} 170 175)`}
+            />
+            <circle cx="170" cy="175" r="16" fill={palette.secondary} />
+          </svg>
+          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 76 : 56, color: palette.accent, lineHeight: 1 }}>
+            {card.statValue || `${targetPct}%`}
+          </div>
+          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 40 : 30, color: inkColor, textTransform: 'uppercase' }}>
+            {card.title}
+          </div>
+        </div>
+      );
+    }
+
+    // 3. EMBUDO DE CONVERSIÓN DE 3 NIVELES (FUNNEL_STAGE)
+    if (cType === 'funnel_stage') {
+      const stages =
+        items.length >= 3 ? items.slice(0, 3) : ['1,000 Visitas', '150 Prospectos', '42 Clientes'];
+      const widths = ['100%', '76%', '54%'];
+      return (
+        <div
+          style={{
+            width: isVertical ? '86%' : '58%',
+            opacity: enter * exit,
+            transform: tiltTransform,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 14,
+          }}
+        >
+          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 56 : 42, color: inkColor, textTransform: 'uppercase', marginBottom: 6 }}>
+            {card.title}
+          </div>
+          {stages.map((st, idx) => {
+            const stSpring = spring({
+              frame: Math.max(0, localFrame - idx * stepInterval),
+              fps,
+              config: { damping: 13, stiffness: 165 },
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  width: widths[idx],
+                  background:
+                    idx === 2
+                      ? `linear-gradient(90deg, ${palette.accent}, ${palette.secondary})`
+                      : light
+                      ? '#0f172a'
+                      : 'rgba(30, 41, 59, 0.95)',
+                  color: '#ffffff',
+                  padding: '16px 20px',
+                  borderRadius: 18,
+                  textAlign: 'center',
+                  fontFamily: antonFont,
+                  fontSize: fullScreen ? 32 : 24,
+                  letterSpacing: 1,
+                  boxShadow: '0 14px 32px rgba(0,0,0,0.35)',
+                  opacity: stSpring,
+                  transform: `scale(${0.88 + 0.12 * stSpring})`,
+                }}
+              >
+                {st}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // 4. MONEDA / PRECIO 3D BRILLANTE (COIN_BADGE)
     if (cType === 'coin_badge') {
-      const floatY = Math.sin(localFrame / 7) * 10;
       const shineX = interpolate(localFrame % 45, [0, 45], [-160, 260]);
       return (
         <div
           style={{
-            transform: `translateY(${(1 - enter) * 30 + floatY}px) scale(${0.86 + 0.14 * enter})`,
+            transform: `${tiltTransform} scale(${0.86 + 0.14 * enter})`,
             opacity: enter * exit,
             display: 'flex',
             flexDirection: 'column',
@@ -282,14 +468,14 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 2. RELOJ ANIMADO DE VELOCIDAD (CLOCK_TIMER)
+    // 5. RELOJ ANIMADO DE VELOCIDAD (CLOCK_TIMER)
     if (cType === 'clock_timer') {
       const minuteAngle = localFrame * 14;
       const hourAngle = localFrame * 2.5;
       return (
         <div
           style={{
-            transform: `scale(${0.88 + 0.12 * enter})`,
+            transform: `${tiltTransform} scale(${0.88 + 0.12 * enter})`,
             opacity: enter * exit,
             display: 'flex',
             flexDirection: 'column',
@@ -368,7 +554,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 3. ONDAS DE AUDIO + TIMELINE SINCRONIZADO (WAVEFORM_TIMELINE)
+    // 6. ONDAS DE AUDIO + TIMELINE SINCRONIZADO (WAVEFORM_TIMELINE)
     if (cType === 'waveform_timeline') {
       const barsCount = 26;
       const tags = items.length > 0 ? items : ['VOZ IA', 'TIEMPOS', 'RENDER'];
@@ -377,7 +563,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
           style={{
             width: isVertical ? '86%' : '62%',
             opacity: enter * exit,
-            transform: `translateY(${(1 - enter) * 28}px)`,
+            transform: tiltTransform,
             backgroundColor: 'rgba(15, 23, 42, 0.92)',
             border: `2px solid ${palette.secondary}`,
             borderRadius: 28,
@@ -397,7 +583,6 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
           >
             {card.title}
           </div>
-          {/* Ondas reactivas */}
           <div
             style={{
               display: 'flex',
@@ -426,7 +611,6 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
               );
             })}
           </div>
-          {/* Bloques de timeline */}
           <div style={{ display: 'flex', gap: 10 }}>
             {tags.slice(0, 3).map((tag, idx) => {
               const activeBlock = localFrame >= idx * stepInterval;
@@ -455,7 +639,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 4. TERMINAL / PROMPT ESCRIBIÉNDOSE LETRA A LETRA (TYPEWRITER_BOX)
+    // 7. TERMINAL / PROMPT ESCRIBIÉNDOSE LETRA A LETRA (TYPEWRITER_BOX)
     if (cType === 'typewriter_box') {
       const fullPhrase = card.subtitle || card.title || 'Automatiza tus videos con IA';
       const charsToShow = Math.min(
@@ -470,7 +654,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
           style={{
             width: isVertical ? '86%' : '62%',
             opacity: enter * exit,
-            transform: `scale(${0.92 + 0.08 * enter})`,
+            transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             backgroundColor: '#0f172a',
             border: '2px solid rgba(56, 189, 248, 0.7)',
             borderRadius: 24,
@@ -526,7 +710,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 5. PILA DE ENTREGABLES CON ICONOS Y CHECKS (DELIVERABLES_STACK)
+    // 8. PILA DE ENTREGABLES CON ICONOS Y CHECKS (DELIVERABLES_STACK)
     if (cType === 'deliverables_stack' && items.length > 0) {
       const badgeColors = ['#3b82f6', '#10b981', '#f59e0b', '#e11d48'];
       return (
@@ -534,6 +718,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
           style={{
             width: isVertical ? '85%' : '56%',
             opacity: enter * exit,
+            transform: tiltTransform,
             display: 'flex',
             flexDirection: 'column',
             gap: 14,
@@ -594,7 +779,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 6. ANILLO RADIAL ANIMADO (DONUT CHART SVG)
+    // 9. ANILLO RADIAL ANIMADO (DONUT CHART SVG)
     if (cType === 'donut') {
       const pct = Math.min(100, Math.max(5, card.numericPercent || 85));
       const animPct = Math.round(pct * Math.min(1, enter));
@@ -605,7 +790,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       return (
         <div
           style={{
-            transform: `scale(${0.88 + 0.12 * enter})`,
+            transform: `${tiltTransform} scale(${0.88 + 0.12 * enter})`,
             opacity: enter * exit,
             display: 'flex',
             flexDirection: 'column',
@@ -672,7 +857,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 7. BARRAS COMPARATIVAS ANIMADAS (BARS)
+    // 10. BARRAS COMPARATIVAS ANIMADAS (BARS)
     if (cType === 'bars') {
       const leftLabel = items[0] || 'Antes';
       const rightLabel = items[1] || 'Con IA';
@@ -683,7 +868,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
         <div
           style={{
             opacity: enter * exit,
-            transform: `translateY(${(1 - enter) * 28}px)`,
+            transform: tiltTransform,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -747,12 +932,12 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 8. CHECKLIST EN TARJETA BLANCA
+    // 11. CHECKLIST EN TARJETA BLANCA
     if (cType === 'checklist' && items.length > 0) {
       return (
         <div
           style={{
-            transform: `translateY(${(1 - enter) * 32}px) scale(${0.93 + 0.07 * enter})`,
+            transform: `${tiltTransform} scale(${0.93 + 0.07 * enter})`,
             opacity: enter * exit,
             backgroundColor: '#ffffff',
             borderRadius: 28,
@@ -834,7 +1019,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 9. PÍLDORAS CON PUNTO DE ACENTO
+    // 12. PÍLDORAS CON PUNTO DE ACENTO
     if (cType === 'pills' && items.length > 0) {
       return (
         <div
@@ -844,6 +1029,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
             alignItems: 'center',
             gap: fullScreen ? 28 : 18,
             opacity: enter * exit,
+            transform: tiltTransform,
             width: '90%',
           }}
         >
@@ -854,7 +1040,6 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
               color: inkColor,
               letterSpacing: 1.5,
               textTransform: 'uppercase',
-              transform: `translateY(${(1 - enter) * -24}px)`,
             }}
           >
             {card.title}
@@ -909,7 +1094,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 10. VENTANA MACOS INTERACTIVA CON CURSOR (WINDOW_UI)
+    // 13. VENTANA MACOS INTERACTIVA CON CURSOR (WINDOW_UI)
     if (cType === 'window_ui') {
       const cursorMove = interpolate(localFrame, [0, Math.round(dur * fps * 0.7)], [0, 1], {
         extrapolateLeft: 'clamp',
@@ -918,7 +1103,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       return (
         <div
           style={{
-            transform: `translateY(${(1 - enter) * 32}px) scale(${0.92 + 0.08 * enter})`,
+            transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             opacity: enter * exit,
             backgroundColor: '#fafaf9',
             borderRadius: 24,
@@ -1020,7 +1205,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 11. COMPARATIVA ANTES VS DESPUÉS
+    // 14. COMPARATIVA ANTES VS DESPUÉS
     if (cType === 'comparison' && items.length >= 2) {
       const secondAppear = spring({
         frame: Math.max(0, localFrame - Math.round(dur * fps * 0.42)),
@@ -1032,7 +1217,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
           style={{
             width: isVertical ? '86%' : '62%',
             opacity: enter * exit,
-            transform: `scale(${0.92 + 0.08 * enter})`,
+            transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             display: 'flex',
             flexDirection: 'column',
             gap: 18,
@@ -1087,11 +1272,11 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
       );
     }
 
-    // 12. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO PLAYFAIR CURSIVA (HERO TITLE)
+    // 15. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO PLAYFAIR CURSIVA (HERO TITLE)
     return (
       <div
         style={{
-          transform: `translateY(${(1 - enter) * 28}px) scale(${0.92 + 0.08 * enter})`,
+          transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
           opacity: enter * exit,
           textAlign: 'center',
           maxWidth: '86%',
@@ -1149,7 +1334,15 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
         fontFamily: jakartaFont,
       }}
     >
-      {isFaceless && audioUrl && <Audio src={audioUrl} />}
+      {/* Voz en off en modo Faceless */}
+      {isFaceless && audioUrl && <Audio src={audioUrl} volume={1} />}
+
+      {/* Música ambiental cálida sutil en modo Faceless */}
+      {isFaceless && (
+        <Loop durationInFrames={240}>
+          <Audio src={staticFile('sfx/ambient.wav')} volume={0.14} />
+        </Loop>
+      )}
 
       {(isFaceless || activeCard) && (
         <EditorialBackdrop
@@ -1158,6 +1351,53 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
           accentGlow={palette.glow}
         />
       )}
+
+      {/* Efectos de Sonido (SFX) Sincronizados con Volumen Calibrado */}
+      {cards.map((card, cIdx) => {
+        const startFrame = Math.max(0, Math.round(card.start * fps));
+        const dur = card.duration || 3.4;
+        const items = card.items || [];
+        const isMetricScene = [
+          'donut',
+          'coin_badge',
+          'clock_timer',
+          'bars',
+          'line_chart',
+          'gauge_meter',
+        ].includes(card.type || '');
+        const hasStepItems =
+          ['checklist', 'pills', 'deliverables_stack', 'funnel_stage'].includes(
+            card.type || ''
+          ) && items.length > 0;
+        const stepInterval = hasStepItems
+          ? Math.max(8, Math.round((dur * fps * 0.65) / items.length))
+          : 12;
+
+        return (
+          <React.Fragment key={`sfx-${cIdx}`}>
+            <Sequence from={startFrame} durationInFrames={12}>
+              <Audio src={staticFile('sfx/whoosh.wav')} volume={0.58} />
+            </Sequence>
+
+            {isMetricScene && (
+              <Sequence from={startFrame + 3} durationInFrames={15}>
+                <Audio src={staticFile('sfx/ding.wav')} volume={0.55} />
+              </Sequence>
+            )}
+
+            {hasStepItems &&
+              items.slice(0, 4).map((_, iIdx) => (
+                <Sequence
+                  key={`pop-${cIdx}-${iIdx}`}
+                  from={startFrame + iIdx * stepInterval}
+                  durationInFrames={8}
+                >
+                  <Audio src={staticFile('sfx/pop.wav')} volume={0.62} />
+                </Sequence>
+              ))}
+          </React.Fragment>
+        );
+      })}
 
       {!isFaceless && videoUrl && (
         <div
@@ -1267,7 +1507,7 @@ const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES]
         />
       )}
 
-      {/* Subtítulos Dinámicos con Bounding Box Azul de Editor (Estilo Claude) */}
+      {/* Subtítulos Dinámicos con Bounding Box Azul de Editor */}
       {currentChunk.length > 0 && (
         <div
           style={{
