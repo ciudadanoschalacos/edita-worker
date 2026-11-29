@@ -1,0 +1,246 @@
+import React from 'react';
+import {
+  AbsoluteFill,
+  Audio,
+  Img,
+  Loop,
+  Sequence,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+  spring,
+  interpolate,
+} from 'remotion';
+import { loadFont as loadAnton } from '@remotion/google-fonts/Anton';
+import { loadFont as loadJakarta } from '@remotion/google-fonts/PlusJakartaSans';
+
+const { fontFamily: antonFont } = loadAnton();
+const { fontFamily: jakartaFont } = loadJakarta('normal', { weights: ['700', '800'] });
+
+export interface WordItem {
+  word: string;
+  start: number;
+  end: number;
+}
+
+export interface StorySceneItem {
+  start: number;
+  duration: number;
+  imageUrl: string;
+  weather?: 'none' | 'rain' | 'sparks';
+  stampText?: string;
+  captionBadge?: string;
+  cameraMotion?: 'zoom_in' | 'zoom_out' | 'pan_right';
+}
+
+export interface StoryVideoProps {
+  modalidad?: string;
+  audioUrl: string;
+  formato: '9:16' | '16:9';
+  durationInFrames: number;
+  words: WordItem[];
+  scenes: StorySceneItem[];
+}
+
+const RainOverlay: React.FC<{ frame: number }> = ({ frame }) => {
+  const drops = Array.from({ length: 28 }).map((_, i) => {
+    const x = (i * 37) % 100;
+    const speed = 18 + (i % 5) * 4;
+    const y = ((frame * speed + i * 65) % 115) - 10;
+    return (
+      <div
+        key={i}
+        style={{
+          position: 'absolute',
+          left: `${x}%`,
+          top: `${y}%`,
+          width: 2.5,
+          height: 36,
+          backgroundColor: 'rgba(186, 230, 253, 0.55)',
+          borderRadius: 99,
+          transform: 'rotate(12deg)',
+        }}
+      />
+    );
+  });
+  return <AbsoluteFill style={{ pointerEvents: 'none' }}>{drops}</AbsoluteFill>;
+};
+
+export const StoryVideo: React.FC<StoryVideoProps> = ({
+  audioUrl,
+  formato,
+  durationInFrames,
+  words,
+  scenes,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const currentTime = frame / fps;
+  const isVertical = formato === '9:16';
+
+  const globalProgress = interpolate(frame, [0, durationInFrames], [0, 100], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  const activeScene =
+    scenes.find((s) => currentTime >= s.start && currentTime < s.start + s.duration) ||
+    scenes[scenes.length - 1];
+
+  const localFrame = activeScene
+    ? Math.max(0, Math.round((currentTime - activeScene.start) * fps))
+    : 0;
+  const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
+
+  // Movimiento de cámara continuo (Ken Burns)
+  let scale = 1.05;
+  let translateX = 0;
+  if (activeScene?.cameraMotion === 'zoom_out') {
+    scale = interpolate(localFrame, [0, sceneDurFrames], [1.14, 1.02], { extrapolateRight: 'clamp' });
+  } else if (activeScene?.cameraMotion === 'pan_right') {
+    scale = 1.1;
+    translateX = interpolate(localFrame, [0, sceneDurFrames], [-24, 24], { extrapolateRight: 'clamp' });
+  } else {
+    scale = interpolate(localFrame, [0, sceneDurFrames], [1.02, 1.13], { extrapolateRight: 'clamp' });
+  }
+
+  // Sello rojo animado estilo documental
+  const stampEnter = spring({
+    frame: Math.max(0, localFrame - 12),
+    fps,
+    config: { damping: 11, stiffness: 180 },
+  });
+
+  // Subtítulos palabra por palabra con caja roja
+  const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end + 0.2);
+  const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 4) : -1;
+  const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 4, chunkIndex * 4 + 4) : [];
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: '#09090b', fontFamily: jakartaFont }}>
+      {audioUrl && <Audio src={audioUrl} volume={1} />}
+
+      <Loop durationInFrames={240}>
+        <Audio src={staticFile('sfx/ambient.wav')} volume={0.14} />
+      </Loop>
+
+      {scenes.map((sc, idx) => (
+        <Sequence key={idx} from={Math.max(0, Math.round(sc.start * fps))} durationInFrames={10}>
+          <Audio src={staticFile('sfx/whoosh.wav')} volume={0.16} />
+        </Sequence>
+      ))}
+
+      {/* Ilustración de fondo con movimiento de cámara */}
+      {activeScene?.imageUrl && (
+        <AbsoluteFill style={{ overflow: 'hidden' }}>
+          <Img
+            src={activeScene.imageUrl}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: `scale(${scale}) translateX(${translateX}px)`,
+            }}
+          />
+        </AbsoluteFill>
+      )}
+
+      {/* Viñeta para legibilidad de subtítulos */}
+      <AbsoluteFill
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(9,9,11,0.72) 0%, rgba(9,9,11,0.05) 32%, rgba(9,9,11,0.05) 75%, rgba(9,9,11,0.65) 100%)',
+        }}
+      />
+
+      {/* Clima / Partículas encima de la ilustración */}
+      {activeScene?.weather === 'rain' && <RainOverlay frame={frame} />}
+
+      {/* Barra superior de progreso */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 8,
+          backgroundColor: 'rgba(255,255,255,0.18)',
+          zIndex: 50,
+        }}
+      >
+        <div
+          style={{
+            height: '100%',
+            width: `${globalProgress}%`,
+            backgroundColor: '#ef4444',
+          }}
+        />
+      </div>
+
+      {/* Subtítulos superiores con resaltado en caja roja */}
+      {currentChunk.length > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: isVertical ? 120 : 54,
+            left: 44,
+            right: 44,
+            display: 'flex',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+            zIndex: 40,
+          }}
+        >
+          {currentChunk.map((w, i) => {
+            const isActive = currentTime >= w.start && currentTime <= w.end + 0.16;
+            return (
+              <span
+                key={i}
+                style={{
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: isVertical ? 52 : 40,
+                  lineHeight: 1.15,
+                  padding: '4px 14px',
+                  borderRadius: 10,
+                  backgroundColor: isActive ? '#dc2626' : 'rgba(9, 9, 11, 0.55)',
+                  textShadow: '0 3px 12px rgba(0,0,0,0.85)',
+                  transform: `scale(${isActive ? 1.07 : 1})`,
+                }}
+              >
+                {w.word.trim()}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Sello de impacto rojo con rebote */}
+      {activeScene?.stampText && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: isVertical ? 230 : 90,
+            left: '50%',
+            transform: `translateX(-50%) rotate(-4deg) scale(${0.4 + 0.6 * stampEnter})`,
+            opacity: stampEnter,
+            border: '6px solid #ef4444',
+            backgroundColor: 'rgba(15, 23, 42, 0.88)',
+            color: '#ef4444',
+            fontFamily: antonFont,
+            fontSize: isVertical ? 64 : 48,
+            padding: '10px 30px',
+            borderRadius: 14,
+            letterSpacing: 2,
+            textTransform: 'uppercase',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.65)',
+            zIndex: 45,
+          }}
+        >
+          {activeScene.stampText}
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
