@@ -20,14 +20,19 @@ async function main() {
     entryPoint: path.resolve('./src/index.ts'),
   });
 
+  const compositionId =
+    inputProps.modalidad === 'story_animated' ? 'StoryVideo' : 'ProVideo';
+
   const composition = await selectComposition({
     serveUrl: bundleLocation,
-    id: 'ProVideo',
+    id: compositionId,
     inputProps,
   });
 
   const outFile = `/tmp/${CODIGO}_pro.mp4`;
-  console.log(`[${CODIGO}] Renderizando ${composition.durationInFrames} frames...`);
+  console.log(
+    `[${CODIGO}] Renderizando [${compositionId}] (${composition.durationInFrames} frames)...`
+  );
 
   await renderMedia({
     composition,
@@ -35,6 +40,7 @@ async function main() {
     codec: 'h264',
     outputLocation: outFile,
     inputProps,
+    concurrency: 2,
   });
 
   const destPath = `${CODIGO}/editado.mp4`;
@@ -55,7 +61,7 @@ async function main() {
     .update({ estado: 'completado', url_video_final: pub.publicUrl })
     .eq('codigo', CODIGO);
 
-  console.log(`[${CODIGO}] ¡Remotion Pro completado!: ${pub.publicUrl}`);
+  console.log(`[${CODIGO}] ¡Remotion completado!: ${pub.publicUrl}`);
 }
 
 main().catch((err) => {
