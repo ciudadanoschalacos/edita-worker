@@ -87,7 +87,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
   const { fps } = useVideoConfig();
 
   const isFaceless = modalidad === 'faceless' || !videoUrl;
-  const syncShift = isFaceless ? 0.03 : 0.16;
+  const syncShift = isFaceless ? 0.02 : 0.16;
   const currentTime = Math.max(0, frame / fps - syncShift);
   const isVertical = formato === '9:16';
 
@@ -99,7 +99,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
   const activeCard =
     cards.find((c) => {
       const dur = c.duration || 3.4;
-      return currentTime >= c.start && currentTime <= c.start + dur;
+      return currentTime >= c.start && currentTime < c.start + dur;
     }) || (isFaceless && cards.length > 0 ? cards[cards.length - 1] : undefined);
 
   const activeBroll =
@@ -139,20 +139,25 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     const dur = card.duration || 3.4;
     const localFrame = Math.max(0, Math.round((currentTime - card.start) * fps));
     const enter = spring({ frame: localFrame, fps, config: { damping: 14, stiffness: 150 } });
-    const exit = interpolate(currentTime - card.start, [dur - 0.3, dur], [1, 0], {
+    const exit = interpolate(currentTime - card.start, [dur - 0.22, dur], [1, 0], {
       extrapolateLeft: 'clamp',
       extrapolateRight: 'clamp',
     });
 
     const cType = card.type || 'hero_title';
     const items = card.items || [];
+    // Distribuye los pasos/píldoras a lo largo del 65% de la frase hablada
+    const stepInterval =
+      items.length > 0
+        ? Math.max(8, Math.round((dur * fps * 0.65) / items.length))
+        : 12;
 
     // 1. CHECKLIST EN TARJETA BLANCA
     if (cType === 'checklist' && items.length > 0) {
       return (
         <div
           style={{
-            transform: `translateY(${(1 - enter) * 36}px) scale(${0.92 + 0.08 * enter})`,
+            transform: `translateY(${(1 - enter) * 32}px) scale(${0.93 + 0.07 * enter})`,
             opacity: enter * exit,
             backgroundColor: '#ffffff',
             borderRadius: 28,
@@ -177,7 +182,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: fullScreen ? 16 : 10 }}>
             {items.slice(0, 4).map((item, idx) => {
-              const checkStartFrame = idx * Math.round(fps * 0.42);
+              const checkStartFrame = idx * stepInterval;
               const isChecked = localFrame >= checkStartFrame;
               const checkSpring = spring({
                 frame: Math.max(0, localFrame - checkStartFrame),
@@ -194,6 +199,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     gap: 16,
                     paddingBottom: idx < items.length - 1 ? (fullScreen ? 14 : 8) : 0,
                     borderBottom: idx < items.length - 1 ? '1px solid #e2e8f0' : 'none',
+                    opacity: isChecked ? 1 : 0.45,
                   }}
                 >
                   <div
@@ -261,7 +267,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
             {items.slice(0, 3).map((pill, idx) => {
               const pSpring = spring({
-                frame: Math.max(0, localFrame - idx * 5),
+                frame: Math.max(0, localFrame - idx * stepInterval),
                 fps,
                 config: { damping: 13, stiffness: 170 },
               });
@@ -310,10 +316,9 @@ export const ProVideo: React.FC<ProVideoProps> = ({
 
     // 3. VENTANA MACOS INTERACTIVA CON CURSOR (WINDOW_UI)
     if (cType === 'window_ui') {
-      const cursorMove = spring({
-        frame: Math.max(0, localFrame - 8),
-        fps,
-        config: { damping: 16, stiffness: 120 },
+      const cursorMove = interpolate(localFrame, [0, Math.round(dur * fps * 0.7)], [0, 1], {
+        extrapolateLeft: 'clamp',
+        extrapolateRight: 'clamp',
       });
       return (
         <div
@@ -329,7 +334,6 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             position: 'relative',
           }}
         >
-          {/* Barra superior macOS */}
           <div
             style={{
               backgroundColor: '#f4f4f5',
@@ -343,82 +347,70 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#ef4444' }} />
             <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#f59e0b' }} />
             <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#22c55e' }} />
-            <span
-              style={{
-                marginLeft: 12,
-                fontWeight: 800,
-                fontSize: 18,
-                color: '#18181b',
-              }}
-            >
+            <span style={{ marginLeft: 12, fontWeight: 800, fontSize: 18, color: '#18181b' }}>
               {card.title}
             </span>
           </div>
           <div style={{ padding: fullScreen ? '28px 32px' : '20px 24px' }}>
             {card.subtitle && (
-              <div
-                style={{
-                  fontSize: fullScreen ? 28 : 22,
-                  fontWeight: 800,
-                  color: '#09090b',
-                  marginBottom: 16,
-                }}
-              >
+              <div style={{ fontSize: fullScreen ? 28 : 22, fontWeight: 800, color: '#09090b', marginBottom: 16 }}>
                 {card.subtitle}
               </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {(items.length > 0 ? items : ['Automatización IA', 'Render Remotion']).slice(0, 3).map((row, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    backgroundColor: idx === 1 ? '#fef2f2' : '#ffffff',
-                    border: idx === 1 ? '2px solid #e11d48' : '1px solid #e4e4e7',
-                    borderRadius: 14,
-                    padding: '14px 18px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <span style={{ fontWeight: 800, fontSize: fullScreen ? 24 : 19, color: '#18181b' }}>
-                    {row}
-                  </span>
-                  <span
+              {(items.length > 0 ? items : ['Automatización IA', 'Render Remotion']).slice(0, 3).map((row, idx) => {
+                const activeToggle = localFrame >= idx * stepInterval;
+                return (
+                  <div
+                    key={idx}
                     style={{
-                      width: 38,
-                      height: 22,
-                      borderRadius: 99,
-                      backgroundColor: idx <= 1 ? '#2563eb' : '#d4d4d8',
-                      position: 'relative',
-                      display: 'inline-block',
+                      backgroundColor: activeToggle ? '#fef2f2' : '#ffffff',
+                      border: activeToggle ? '2px solid #e11d48' : '1px solid #e4e4e7',
+                      borderRadius: 14,
+                      padding: '14px 18px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                     }}
                   >
+                    <span style={{ fontWeight: 800, fontSize: fullScreen ? 24 : 19, color: '#18181b' }}>
+                      {row}
+                    </span>
                     <span
                       style={{
-                        width: 16,
-                        height: 16,
+                        width: 38,
+                        height: 22,
                         borderRadius: 99,
-                        backgroundColor: '#ffffff',
-                        position: 'absolute',
-                        top: 3,
-                        left: idx <= 1 ? 19 : 3,
+                        backgroundColor: activeToggle ? '#2563eb' : '#d4d4d8',
+                        position: 'relative',
+                        display: 'inline-block',
                       }}
-                    />
-                  </span>
-                </div>
-              ))}
+                    >
+                      <span
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 99,
+                          backgroundColor: '#ffffff',
+                          position: 'absolute',
+                          top: 3,
+                          left: activeToggle ? 19 : 3,
+                        }}
+                      />
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
-          {/* Cursor SVG animado */}
           <svg
             width="34"
             height="34"
             viewBox="0 0 24 24"
             style={{
               position: 'absolute',
-              right: `${28 - cursorMove * 10}%`,
-              bottom: `${18 + cursorMove * 18}%`,
+              right: `${26 - cursorMove * 8}%`,
+              bottom: `${48 - cursorMove * 30}%`,
               filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))',
             }}
           >
@@ -433,8 +425,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 4. COMPARATIVA ANTES VS DESPUÉS (COMPARISON)
+    // 4. COMPARATIVA ANTES VS DESPUÉS
     if (cType === 'comparison' && items.length >= 2) {
+      const secondAppear = spring({
+        frame: Math.max(0, localFrame - Math.round(dur * fps * 0.42)),
+        fps,
+        config: { damping: 14, stiffness: 150 },
+      });
       return (
         <div
           style={{
@@ -478,7 +475,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               backgroundColor: '#ffffff',
               borderRadius: 22,
               padding: '24px 26px',
-              transform: 'rotate(1.2deg)',
+              transform: `rotate(1.2deg) translateY(${(1 - secondAppear) * 24}px)`,
+              opacity: secondAppear,
               boxShadow: '0 22px 55px rgba(0,0,0,0.6)',
             }}
           >
@@ -493,7 +491,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 5. DATO NUMÉRICO GIGANTE (STAT)
+    // 5. DATO NUMÉRICO GIGANTE
     if (cType === 'stat' && card.statValue) {
       return (
         <div
@@ -536,7 +534,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 6. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO CURSIVA (HERO TITLE)
+    // 6. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO CURSIVA
     return (
       <div
         style={{
