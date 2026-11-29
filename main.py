@@ -178,15 +178,18 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
         )
-    else:
+  else:
         prompt_llm = (
-            f"Eres un director de motion graphics en Remotion para videos Talking Head.\n"
+            f"Eres un director de edición para videos Talking Head (persona hablando a cámara).\n"
             f"Frases con tiempos:\n{sentences_text}\n\n"
-            f"{scene_catalog}\n"
+            f"REGLAS ESTRICTAS PARA TALKING HEAD:\n"
+            f"1. NUNCA inventes porcentajes, estadísticas ni métricas (prohibido usar '92%', '95%', 'donut', 'gauge_meter', 'line_chart' o 'funnel_stage' si el hablante no dijo un porcentaje literal).\n"
+            f"2. Elige máximo 3 momentos clave de la historia y usa SOLO tipos narrativos fieles al audio: "
+            f"'hero_title' (idea o lugar clave), 'checklist' (si enumera acciones o tareas que hizo), 'pills' (2-3 conceptos), 'comparison' (antes vs después) o 'clock_timer' (SOLO si dice una hora o duración exacta, copiando la hora literal como '10:00 AM' o '5:00 PM').\n"
             f"Devuelve un JSON con:\n"
-            f"1. 'cards': máximo 4 escenas editoriales en los momentos clave, usando el 'start' y 'end' de la frase (3.2s a 6.0s, sin superponerse). "
-            f"Incluye 'start', 'end', 'theme' ('urgent'|'growth'|'tech'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'numericPercent', 'items'.\n"
-            f"2. 'clips': máximo 2 momentos sin tarjeta para ventana flotante B-roll: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
+            f"1. 'cards': máximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
+            f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items'.\n"
+            f"2. 'clips': máximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en inglés'}}.\n"
         )
 
     chat = openai_client.chat.completions.create(
