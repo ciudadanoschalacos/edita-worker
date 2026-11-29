@@ -26,7 +26,9 @@ export interface WordItem {
 export interface StorySceneItem {
   start: number;
   duration: number;
-  imageUrl: string;
+  svgCode?: string;
+  imageUrl?: string;
+  heroMotion?: 'tilt_pour' | 'float' | 'slide_in' | 'pulse';
   weather?: 'none' | 'rain' | 'sparks';
   overlayType?: 'none' | 'flood_waves' | 'level_gauge' | 'radar_pulse';
   gaugeLabel?: string;
@@ -83,7 +85,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
   localFrame,
   durFrames,
 }) => {
-  const risePct = interpolate(localFrame, [0, durFrames], [14, 34], {
+  const risePct = interpolate(localFrame, [0, durFrames], [12, 30], {
     extrapolateRight: 'clamp',
   });
   const shift1 = (localFrame * 6) % 360;
@@ -114,7 +116,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
       >
         <path
           d="M0,30 Q150,0 300,30 T600,30 T900,30 T1200,30 L1200,220 L0,220 Z"
-          fill="rgba(56, 189, 248, 0.48)"
+          fill="rgba(56, 189, 248, 0.45)"
         />
       </svg>
       <svg
@@ -130,7 +132,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
       >
         <path
           d="M0,25 Q150,55 300,25 T600,25 T900,25 T1200,25 L1200,220 L0,220 Z"
-          fill="rgba(14, 165, 233, 0.58)"
+          fill="rgba(14, 165, 233, 0.55)"
         />
       </svg>
       <div
@@ -140,7 +142,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
           left: 0,
           right: 0,
           bottom: 0,
-          background: 'linear-gradient(180deg, rgba(14,165,233,0.58) 0%, rgba(2,132,199,0.82) 100%)',
+          background: 'linear-gradient(180deg, rgba(14,165,233,0.55) 0%, rgba(2,132,199,0.8) 100%)',
         }}
       />
     </div>
@@ -231,19 +233,39 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  const floatY = Math.sin(localFrame / 14) * 8;
-  let scale = 1.08;
-  let translateX = 0;
+  // Físicas independientes por capa SVG
+  const midEnter = spring({
+    frame: localFrame,
+    fps,
+    config: { damping: 14, stiffness: 120 },
+  });
+  const midTranslateY = (1 - midEnter) * 90;
 
-  if (activeScene?.cameraMotion === 'zoom_out') {
-    scale = interpolate(localFrame, [0, sceneDurFrames], [1.22, 1.05], { extrapolateRight: 'clamp' });
-  } else if (activeScene?.cameraMotion === 'pan_right') {
-    scale = 1.15;
-    translateX = interpolate(localFrame, [0, sceneDurFrames], [-38, 38], { extrapolateRight: 'clamp' });
-  } else {
-    scale = interpolate(localFrame, [0, sceneDurFrames], [1.05, 1.2], { extrapolateRight: 'clamp' });
-  }
+  const heroEnter = spring({
+    frame: Math.max(0, localFrame - 6),
+    fps,
+    config: { damping: 12, stiffness: 130 },
+  });
+  const heroSlideX = (1 - heroEnter) * 140;
+  const heroFloatY = Math.sin(localFrame / 10) * 10;
+  const heroTilt =
+    activeScene?.heroMotion === 'tilt_pour'
+      ? interpolate(heroEnter, [0, 1], [18, -16]) + Math.sin(localFrame / 9) * 3
+      : activeScene?.heroMotion === 'pulse'
+      ? 0
+      : Math.sin(localFrame / 14) * 3;
+  const heroScale =
+    activeScene?.heroMotion === 'pulse'
+      ? 1 + 0.05 * Math.sin(localFrame / 6)
+      : 0.9 + 0.1 * heroEnter;
 
+  const fxOpacity = interpolate(localFrame, [10, 22], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const fxScale = 0.96 + 0.04 * Math.sin(localFrame / 7);
+
+  // Sello rojo animado con impacto y micro-temblor al caer
   const stampEnter = spring({
     frame: Math.max(0, localFrame - 10),
     fps,
@@ -260,7 +282,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#56a8f5', fontFamily: jakartaFont }}>
-      {/* Narración principal */}
       {audioUrl && <Audio src={audioUrl} volume={1} />}
 
       {/* Efectos de sonido sincronizados por escena */}
@@ -269,14 +290,11 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         const durFrames = Math.max(15, Math.round(sc.duration * fps));
         return (
           <React.Fragment key={idx}>
-            {/* Whoosh al entrar cada nueva ilustración */}
             {idx > 0 && (
               <Sequence from={startFrame} durationInFrames={12}>
                 <Audio src={staticFile('sfx/whoosh.wav')} volume={0.42} />
               </Sequence>
             )}
-
-            {/* Sonido de lluvia continuo solo durante escenas con lluvia */}
             {sc.weather === 'rain' && (
               <Sequence from={startFrame} durationInFrames={durFrames}>
                 <Loop durationInFrames={120}>
@@ -284,15 +302,11 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
                 </Loop>
               </Sequence>
             )}
-
-            {/* Pop digital cuando aparece el medidor de nivel */}
             {sc.overlayType === 'level_gauge' && (
               <Sequence from={startFrame + 6} durationInFrames={10}>
                 <Audio src={staticFile('sfx/pop_gauge.wav')} volume={0.38} />
               </Sequence>
             )}
-
-            {/* Golpe seco sincronizado exactamente con la caída del sello rojo (frame +10) */}
             {sc.stampText && (
               <Sequence from={startFrame + 10} durationInFrames={15}>
                 <Audio src={staticFile('sfx/stamp_hit.wav')} volume={0.58} />
@@ -302,20 +316,50 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         );
       })}
 
-      {/* Ilustración de fondo con movimiento de cámara 2.5D */}
-      {activeScene?.imageUrl && (
+      {/* Escenario Vectorial SVG Multicapa Animado por Piezas */}
+      {activeScene?.svgCode ? (
+        <AbsoluteFill
+          style={{
+            transform: `translateY(${impactShake}px)`,
+          }}
+        >
+          <style>{`
+            .story-svg-stage svg {
+              width: 100%;
+              height: 100%;
+              display: block;
+            }
+            .story-svg-stage #layer-midground {
+              transform-box: fill-box;
+              transform-origin: center bottom;
+              transform: translateY(${midTranslateY}px);
+            }
+            .story-svg-stage #layer-hero {
+              transform-box: fill-box;
+              transform-origin: center center;
+              transform: translate(${heroSlideX}px, ${heroFloatY}px) rotate(${heroTilt}deg) scale(${heroScale});
+            }
+            .story-svg-stage #layer-fx {
+              transform-box: fill-box;
+              transform-origin: center center;
+              opacity: ${fxOpacity};
+              transform: scale(${fxScale});
+            }
+          `}</style>
+          <div
+            className="story-svg-stage"
+            style={{ width: '100%', height: '100%' }}
+            dangerouslySetInnerHTML={{ __html: activeScene.svgCode }}
+          />
+        </AbsoluteFill>
+      ) : activeScene?.imageUrl ? (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
             src={activeScene.imageUrl}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transform: `scale(${scale}) translate(${translateX}px, ${floatY + impactShake}px)`,
-            }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />
         </AbsoluteFill>
-      )}
+      ) : null}
 
       {/* Olas de agua animadas */}
       {(activeScene?.overlayType === 'flood_waves' || activeScene?.weather === 'rain') && (
@@ -330,15 +374,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
           label={activeScene.gaugeLabel}
         />
       )}
-
-      {/* Viñeta ligera para conservar el cielo azul luminoso */}
-      <AbsoluteFill
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(9,9,11,0.18) 0%, rgba(9,9,11,0) 25%, rgba(9,9,11,0) 80%, rgba(9,9,11,0.22) 100%)',
-          pointerEvents: 'none',
-        }}
-      />
 
       {/* Lluvia intensa + relámpagos */}
       {activeScene?.weather === 'rain' && <RainAndLightningOverlay frame={frame} />}
