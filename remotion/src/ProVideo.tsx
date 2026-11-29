@@ -74,53 +74,121 @@ export interface ProVideoProps {
 }
 
 const THEME_PALETTES = {
-  urgent: { accent: '#e11d48', secondary: '#fb7185', glow: 'rgba(225, 29, 72, 0.38)' },
-  growth: { accent: '#10b981', secondary: '#facc15', glow: 'rgba(16, 185, 129, 0.38)' },
-  tech: { accent: '#3b82f6', secondary: '#38bdf8', glow: 'rgba(59, 130, 246, 0.38)' },
-  creative: { accent: '#9333ea', secondary: '#f59e0b', glow: 'rgba(147, 51, 234, 0.38)' },
+  urgent: { accent: '#e11d48', secondary: '#fb7185', glow: 'rgba(225, 29, 72, 0.42)' },
+  growth: { accent: '#10b981', secondary: '#facc15', glow: 'rgba(16, 185, 129, 0.42)' },
+  tech: { accent: '#3b82f6', secondary: '#38bdf8', glow: 'rgba(59, 130, 246, 0.42)' },
+  creative: { accent: '#9333ea', secondary: '#f59e0b', glow: 'rgba(147, 51, 234, 0.42)' },
 };
+
+const PARTICLES = [
+  { x: 12, speed: 1.4, size: 6, delay: 0 },
+  { x: 24, speed: 1.1, size: 4, delay: 25 },
+  { x: 38, speed: 1.7, size: 7, delay: 50 },
+  { x: 52, speed: 1.2, size: 5, delay: 15 },
+  { x: 68, speed: 1.6, size: 6, delay: 40 },
+  { x: 81, speed: 1.3, size: 4, delay: 70 },
+  { x: 90, speed: 1.5, size: 7, delay: 10 },
+];
 
 const EditorialBackdrop: React.FC<{
   frame: number;
   variant: 'dark' | 'light';
+  accentColor: string;
   accentGlow: string;
-}> = ({ frame, variant, accentGlow }) => {
+  isVertical: boolean;
+}> = ({ frame, variant, accentColor, accentGlow, isVertical }) => {
   const offset = (frame * 0.45) % 32;
   const isLight = variant === 'light';
+  const ringRot1 = frame * 0.35;
+  const ringRot2 = -frame * 0.25;
 
   return (
     <AbsoluteFill
       style={{
         background: isLight
-          ? 'radial-gradient(circle at 50% 35%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%)'
+          ? 'radial-gradient(circle at 50% 45%, #ffffff 0%, #f1f5f9 60%, #e2e8f0 100%)'
           : 'radial-gradient(circle at 30% 20%, #172554 0%, #09090b 55%, #050507 100%)',
+        overflow: 'hidden',
       }}
     >
+      {/* Cuadrícula de puntos en movimiento */}
       <div
         style={{
           position: 'absolute',
           inset: -32,
           backgroundImage: isLight
-            ? 'radial-gradient(rgba(15, 23, 42, 0.13) 1.5px, transparent 1.5px)'
-            : 'radial-gradient(rgba(255, 255, 255, 0.14) 1.5px, transparent 1.5px)',
+            ? 'radial-gradient(rgba(15, 23, 42, 0.14) 1.5px, transparent 1.5px)'
+            : 'radial-gradient(rgba(255, 255, 255, 0.15) 1.5px, transparent 1.5px)',
           backgroundSize: '32px 32px',
           transform: `translate(${offset}px, ${offset}px)`,
+        }}
+      />
+
+      {/* Resplandor ambiental central */}
+      <div
+        style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: isVertical ? 820 : 720,
+          height: isVertical ? 820 : 720,
+          borderRadius: 999,
+          background: accentGlow,
+          filter: 'blur(135px)',
+          opacity: isLight ? 0.24 : 0.52,
+        }}
+      />
+
+      {/* Anillos orbitales geométricos que llenan el espacio vertical */}
+      <div
+        style={{
+          position: 'absolute',
+          top: '51%',
+          left: '50%',
+          width: isVertical ? 760 : 620,
+          height: isVertical ? 760 : 620,
+          borderRadius: 999,
+          border: isLight
+            ? '1.5px dashed rgba(15, 23, 42, 0.12)'
+            : '1.5px dashed rgba(255, 255, 255, 0.12)',
+          transform: `translate(-50%, -50%) rotate(${ringRot1}deg)`,
         }}
       />
       <div
         style={{
           position: 'absolute',
-          top: '45%',
+          top: '51%',
           left: '50%',
-          transform: 'translate(-50%, -50%)',
-          width: 720,
-          height: 720,
+          width: isVertical ? 940 : 780,
+          height: isVertical ? 940 : 780,
           borderRadius: 999,
-          background: accentGlow,
-          filter: 'blur(130px)',
-          opacity: isLight ? 0.22 : 0.48,
+          border: isLight
+            ? '1px solid rgba(15, 23, 42, 0.07)'
+            : '1px solid rgba(255, 255, 255, 0.07)',
+          transform: `translate(-50%, -50%) rotate(${ringRot2}deg)`,
         }}
       />
+
+      {/* Partículas ascendentes */}
+      {PARTICLES.map((p, idx) => {
+        const yPos = 105 - (((frame * p.speed * 0.22 + p.delay) % 110));
+        return (
+          <div
+            key={idx}
+            style={{
+              position: 'absolute',
+              left: `${p.x}%`,
+              top: `${yPos}%`,
+              width: p.size,
+              height: p.size,
+              borderRadius: 99,
+              backgroundColor: accentColor,
+              opacity: isLight ? 0.28 : 0.45,
+            }}
+          />
+        );
+      })}
     </AbsoluteFill>
   );
 };
@@ -148,11 +216,19 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     extrapolateRight: 'clamp',
   });
 
-  const activeCard =
-    cards.find((c) => {
-      const dur = c.duration || 3.4;
-      return currentTime >= c.start && currentTime < c.start + dur;
-    }) || (isFaceless && cards.length > 0 ? cards[cards.length - 1] : undefined);
+  const activeCardIndex = cards.findIndex((c) => {
+    const dur = c.duration || 3.4;
+    return currentTime >= c.start && currentTime < c.start + dur;
+  });
+
+  const resolvedIndex =
+    activeCardIndex >= 0
+      ? activeCardIndex
+      : isFaceless && cards.length > 0
+      ? cards.length - 1
+      : -1;
+
+  const activeCard = resolvedIndex >= 0 ? cards[resolvedIndex] : undefined;
 
   const activeBroll =
     !isFaceless && !activeCard
@@ -164,7 +240,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
 
   const palette =
     THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES] || THEME_PALETTES.tech;
-  const isLightScene = Boolean(activeCard) && activeCard?.surface === 'light';
+
+  // Evitar fondo claro en moneda o reloj para mantener máximo contraste
+  const forceDarkTypes = ['coin_badge', 'clock_timer', 'waveform_timeline', 'typewriter_box'];
+  const isLightScene =
+    Boolean(activeCard) &&
+    activeCard?.surface === 'light' &&
+    !forceDarkTypes.includes(activeCard?.type || '');
 
   const isSplitMode =
     !isFaceless && Boolean(activeCard) && (activeCard?.layout || 'split') === 'split';
@@ -180,8 +262,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
   });
 
   const transitionFlash =
-    activeCard && sceneLocalFrame < 6
-      ? interpolate(sceneLocalFrame, [0, 5], [0.2, 0], {
+    activeCard && sceneLocalFrame < 5
+      ? interpolate(sceneLocalFrame, [0, 4], [0.16, 0], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         })
@@ -205,15 +287,14 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       extrapolateRight: 'clamp',
     });
 
-    // Paralaje 3D continuo sutil
     const tiltY = Math.sin(localFrame / 18) * 3.5;
     const tiltX = Math.cos(localFrame / 22) * 2.5;
-    const floatY = Math.sin(localFrame / 14) * 5;
+    const floatY = Math.sin(localFrame / 14) * 6;
     const tiltTransform = `perspective(1000px) rotateX(${tiltX}deg) rotateY(${tiltY}deg) translateY(${floatY}px)`;
 
     const cType = card.type || 'hero_title';
     const items = card.items || [];
-    const light = card.surface === 'light';
+    const light = isLightScene;
     const inkColor = light ? '#0f172a' : '#ffffff';
     const subInkColor = light ? '#334155' : '#e2e8f0';
 
@@ -233,18 +314,18 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       return (
         <div
           style={{
-            width: isVertical ? '86%' : '60%',
+            width: isVertical ? '88%' : '60%',
             opacity: enter * exit,
             transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             backgroundColor: light ? '#ffffff' : 'rgba(15, 23, 42, 0.92)',
             border: `2px solid ${palette.accent}`,
-            borderRadius: 28,
-            padding: '28px 30px',
+            borderRadius: 30,
+            padding: '34px 32px',
             boxShadow: '0 26px 65px rgba(0,0,0,0.55)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <span style={{ fontFamily: antonFont, fontSize: fullScreen ? 42 : 32, color: inkColor, textTransform: 'uppercase' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <span style={{ fontFamily: antonFont, fontSize: fullScreen ? 46 : 32, color: inkColor, textTransform: 'uppercase' }}>
               {card.title}
             </span>
             <span
@@ -252,35 +333,35 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 backgroundColor: palette.accent,
                 color: '#ffffff',
                 fontFamily: antonFont,
-                fontSize: 30,
-                padding: '4px 16px',
-                borderRadius: 12,
+                fontSize: 34,
+                padding: '6px 18px',
+                borderRadius: 14,
               }}
             >
               {card.statValue || '+300%'}
             </span>
           </div>
-          <svg width="100%" height="210" viewBox="0 0 460 210">
+          <svg width="100%" height="260" viewBox="0 0 460 220">
             <defs>
               <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor={palette.secondary} />
                 <stop offset="100%" stopColor={palette.accent} />
               </linearGradient>
             </defs>
-            <line x1="20" y1="180" x2="440" y2="180" stroke={light ? '#cbd5e1' : '#334155'} strokeWidth="2" />
+            <line x1="20" y1="185" x2="440" y2="185" stroke={light ? '#cbd5e1' : '#334155'} strokeWidth="2" />
             <line x1="20" y1="115" x2="440" y2="115" stroke={light ? '#e2e8f0' : '#1e293b'} strokeWidth="1.5" strokeDasharray="6 6" />
-            <line x1="20" y1="50" x2="440" y2="50" stroke={light ? '#e2e8f0' : '#1e293b'} strokeWidth="1.5" strokeDasharray="6 6" />
+            <line x1="20" y1="45" x2="440" y2="45" stroke={light ? '#e2e8f0' : '#1e293b'} strokeWidth="1.5" strokeDasharray="6 6" />
             <path
-              d="M 25 170 Q 150 155, 235 105 T 430 28"
+              d="M 25 175 Q 150 160, 235 105 T 430 25"
               fill="none"
               stroke="url(#lineGrad)"
-              strokeWidth="10"
+              strokeWidth="12"
               strokeLinecap="round"
               strokeDasharray={pathLen}
               strokeDashoffset={dashOffset}
             />
             {drawProgress > 0.92 && (
-              <circle cx="430" cy="28" r="12" fill={palette.secondary} stroke="#ffffff" strokeWidth="4" />
+              <circle cx="430" cy="25" r="14" fill={palette.secondary} stroke="#ffffff" strokeWidth="4" />
             )}
           </svg>
         </div>
@@ -299,22 +380,22 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 16,
+            gap: 18,
           }}
         >
-          <svg width="340" height="200" viewBox="0 0 340 200">
+          <svg width="420" height="240" viewBox="0 0 340 200">
             <path
               d="M 30 175 A 140 140 0 0 1 310 175"
               fill="none"
               stroke={light ? '#cbd5e1' : '#1e293b'}
-              strokeWidth="26"
+              strokeWidth="28"
               strokeLinecap="round"
             />
             <path
               d="M 30 175 A 140 140 0 0 1 310 175"
               fill="none"
               stroke={palette.accent}
-              strokeWidth="26"
+              strokeWidth="28"
               strokeLinecap="round"
               strokeDasharray="440"
               strokeDashoffset={440 * (1 - (targetPct / 100) * Math.min(1, enter))}
@@ -331,10 +412,10 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             />
             <circle cx="170" cy="175" r="16" fill={palette.secondary} />
           </svg>
-          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 76 : 56, color: palette.accent, lineHeight: 1 }}>
+          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 92 : 60, color: palette.accent, lineHeight: 1 }}>
             {card.statValue || `${targetPct}%`}
           </div>
-          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 40 : 30, color: inkColor, textTransform: 'uppercase' }}>
+          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 44 : 30, color: inkColor, textTransform: 'uppercase' }}>
             {card.title}
           </div>
         </div>
@@ -345,20 +426,20 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     if (cType === 'funnel_stage') {
       const stages =
         items.length >= 3 ? items.slice(0, 3) : ['1,000 Visitas', '150 Prospectos', '42 Clientes'];
-      const widths = ['100%', '76%', '54%'];
+      const widths = ['100%', '78%', '56%'];
       return (
         <div
           style={{
-            width: isVertical ? '86%' : '58%',
+            width: isVertical ? '88%' : '58%',
             opacity: enter * exit,
             transform: tiltTransform,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 14,
+            gap: 18,
           }}
         >
-          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 56 : 42, color: inkColor, textTransform: 'uppercase', marginBottom: 6 }}>
+          <div style={{ fontFamily: antonFont, fontSize: fullScreen ? 62 : 42, color: inkColor, textTransform: 'uppercase', marginBottom: 8 }}>
             {card.title}
           </div>
           {stages.map((st, idx) => {
@@ -379,11 +460,11 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                       ? '#0f172a'
                       : 'rgba(30, 41, 59, 0.95)',
                   color: '#ffffff',
-                  padding: '16px 20px',
-                  borderRadius: 18,
+                  padding: '22px 24px',
+                  borderRadius: 20,
                   textAlign: 'center',
                   fontFamily: antonFont,
-                  fontSize: fullScreen ? 32 : 24,
+                  fontSize: fullScreen ? 36 : 24,
                   letterSpacing: 1,
                   boxShadow: '0 14px 32px rgba(0,0,0,0.35)',
                   opacity: stSpring,
@@ -400,7 +481,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
 
     // 4. MONEDA / PRECIO 3D BRILLANTE (COIN_BADGE)
     if (cType === 'coin_badge') {
-      const shineX = interpolate(localFrame % 45, [0, 45], [-160, 260]);
+      const shineX = interpolate(localFrame % 45, [0, 45], [-160, 290]);
       return (
         <div
           style={{
@@ -409,17 +490,17 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 24,
+            gap: 28,
           }}
         >
           <div
             style={{
-              width: fullScreen ? (isVertical ? 280 : 210) : 175,
-              height: fullScreen ? (isVertical ? 280 : 210) : 175,
+              width: fullScreen ? (isVertical ? 320 : 210) : 175,
+              height: fullScreen ? (isVertical ? 320 : 210) : 175,
               borderRadius: 999,
               background: 'linear-gradient(145deg, #fde047 0%, #eab308 55%, #a16207 100%)',
-              border: '10px solid #fef08a',
-              boxShadow: '0 26px 70px rgba(234, 179, 8, 0.45), inset 0 4px 18px rgba(255,255,255,0.65)',
+              border: '12px solid #fef08a',
+              boxShadow: '0 26px 75px rgba(234, 179, 8, 0.5), inset 0 4px 18px rgba(255,255,255,0.65)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -432,16 +513,16 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 position: 'absolute',
                 top: -40,
                 left: shineX,
-                width: 65,
-                height: 360,
-                background: 'rgba(255, 255, 255, 0.42)',
+                width: 75,
+                height: 400,
+                background: 'rgba(255, 255, 255, 0.45)',
                 transform: 'rotate(25deg)',
               }}
             />
             <span
               style={{
                 fontFamily: antonFont,
-                fontSize: fullScreen ? (isVertical ? 94 : 68) : 56,
+                fontSize: fullScreen ? (isVertical ? 108 : 68) : 56,
                 color: '#422006',
                 letterSpacing: -1,
               }}
@@ -451,12 +532,12 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           </div>
           <div
             style={{
-              backgroundColor: 'rgba(250, 204, 21, 0.16)',
+              backgroundColor: 'rgba(250, 204, 21, 0.18)',
               border: '2px solid #facc15',
               color: '#fef08a',
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 44 : 34) : 28,
-              padding: '8px 28px',
+              fontSize: fullScreen ? (isVertical ? 48 : 34) : 28,
+              padding: '10px 32px',
               borderRadius: 16,
               textTransform: 'uppercase',
               letterSpacing: 1.2,
@@ -480,16 +561,16 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 22,
+            gap: 24,
           }}
         >
-          <div style={{ position: 'relative', width: 250, height: 250 }}>
-            <svg width="250" height="250" viewBox="0 0 250 250">
+          <div style={{ position: 'relative', width: 290, height: 290 }}>
+            <svg width="290" height="290" viewBox="0 0 250 250">
               <circle
                 cx="125"
                 cy="125"
                 r="105"
-                fill="rgba(15, 23, 42, 0.85)"
+                fill="rgba(15, 23, 42, 0.9)"
                 stroke={palette.secondary}
                 strokeWidth="12"
               />
@@ -532,7 +613,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 82 : 60) : 48,
+              fontSize: fullScreen ? (isVertical ? 96 : 60) : 48,
               color: '#facc15',
               lineHeight: 1,
             }}
@@ -542,8 +623,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 40 : 30) : 26,
-              color: inkColor,
+              fontSize: fullScreen ? (isVertical ? 44 : 30) : 26,
+              color: '#ffffff',
               textTransform: 'uppercase',
               letterSpacing: 1,
             }}
@@ -556,28 +637,28 @@ export const ProVideo: React.FC<ProVideoProps> = ({
 
     // 6. ONDAS DE AUDIO + TIMELINE SINCRONIZADO (WAVEFORM_TIMELINE)
     if (cType === 'waveform_timeline') {
-      const barsCount = 26;
+      const barsCount = 28;
       const tags = items.length > 0 ? items : ['VOZ IA', 'TIEMPOS', 'RENDER'];
       return (
         <div
           style={{
-            width: isVertical ? '86%' : '62%',
+            width: isVertical ? '88%' : '62%',
             opacity: enter * exit,
             transform: tiltTransform,
-            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+            backgroundColor: 'rgba(15, 23, 42, 0.94)',
             border: `2px solid ${palette.secondary}`,
-            borderRadius: 28,
-            padding: '28px 30px',
+            borderRadius: 30,
+            padding: '34px 32px',
             boxShadow: '0 26px 65px rgba(0,0,0,0.65)',
           }}
         >
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? 46 : 34,
+              fontSize: fullScreen ? 52 : 34,
               color: '#ffffff',
               textAlign: 'center',
-              marginBottom: 20,
+              marginBottom: 24,
               textTransform: 'uppercase',
             }}
           >
@@ -588,22 +669,23 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 6,
-              height: 110,
-              marginBottom: 20,
+              gap: 7,
+              height: 140,
+              marginBottom: 24,
             }}
           >
             {Array.from({ length: barsCount }).map((_, idx) => {
               const wave =
-                22 +
-                Math.abs(Math.sin(localFrame * 0.28 + idx * 0.65)) * 75 *
+                26 +
+                Math.abs(Math.sin(localFrame * 0.28 + idx * 0.65)) *
+                  95 *
                   Math.sin((idx / barsCount) * Math.PI);
               return (
                 <div
                   key={idx}
                   style={{
-                    width: 10,
-                    height: Math.max(14, wave),
+                    width: 11,
+                    height: Math.max(16, wave),
                     borderRadius: 99,
                     background: `linear-gradient(180deg, ${palette.secondary} 0%, ${palette.accent} 100%)`,
                   }}
@@ -611,7 +693,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               );
             })}
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 12 }}>
             {tags.slice(0, 3).map((tag, idx) => {
               const activeBlock = localFrame >= idx * stepInterval;
               return (
@@ -621,11 +703,11 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     flex: 1,
                     backgroundColor: activeBlock ? palette.accent : '#1e293b',
                     color: '#ffffff',
-                    padding: '12px 10px',
-                    borderRadius: 12,
+                    padding: '14px 12px',
+                    borderRadius: 14,
                     textAlign: 'center',
                     fontFamily: antonFont,
-                    fontSize: 22,
+                    fontSize: 24,
                     letterSpacing: 0.8,
                     border: '1px solid rgba(255,255,255,0.2)',
                   }}
@@ -652,13 +734,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       return (
         <div
           style={{
-            width: isVertical ? '86%' : '62%',
+            width: isVertical ? '88%' : '62%',
             opacity: enter * exit,
             transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             backgroundColor: '#0f172a',
-            border: '2px solid rgba(56, 189, 248, 0.7)',
-            borderRadius: 24,
-            padding: '26px 30px',
+            border: '2px solid rgba(56, 189, 248, 0.75)',
+            borderRadius: 28,
+            padding: '32px 32px',
             boxShadow: '0 26px 70px rgba(0,0,0,0.72)',
           }}
         >
@@ -666,12 +748,12 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 8,
-              marginBottom: 18,
+              gap: 10,
+              marginBottom: 20,
               color: '#38bdf8',
-              fontSize: 18,
+              fontSize: 20,
               fontWeight: 800,
-              letterSpacing: 1,
+              letterSpacing: 1.2,
             }}
           >
             <span>●</span>
@@ -680,25 +762,25 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div
             style={{
               backgroundColor: '#020617',
-              borderRadius: 16,
-              padding: '22px 24px',
+              borderRadius: 18,
+              padding: '28px 26px',
               fontFamily: 'monospace',
-              fontSize: fullScreen ? (isVertical ? 34 : 26) : 22,
+              fontSize: fullScreen ? (isVertical ? 38 : 26) : 22,
               fontWeight: 700,
               color: '#f8fafc',
-              minHeight: 110,
+              minHeight: 140,
               display: 'flex',
               alignItems: 'center',
             }}
           >
             <span>
-              <span style={{ color: '#38bdf8', marginRight: 10 }}>&gt;</span>
+              <span style={{ color: '#38bdf8', marginRight: 12 }}>&gt;</span>
               {typed}
               <span
                 style={{
                   display: 'inline-block',
-                  width: 12,
-                  height: 30,
+                  width: 14,
+                  height: 34,
                   backgroundColor: cursorOn ? '#facc15' : 'transparent',
                   marginLeft: 6,
                   verticalAlign: 'middle',
@@ -716,22 +798,22 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       return (
         <div
           style={{
-            width: isVertical ? '85%' : '56%',
+            width: isVertical ? '88%' : '56%',
             opacity: enter * exit,
             transform: tiltTransform,
             display: 'flex',
             flexDirection: 'column',
-            gap: 14,
+            gap: 18,
           }}
         >
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 58 : 44) : 38,
+              fontSize: fullScreen ? (isVertical ? 64 : 44) : 38,
               color: inkColor,
               textAlign: 'center',
               textTransform: 'uppercase',
-              marginBottom: 6,
+              marginBottom: 8,
             }}
           >
             {card.title}
@@ -747,8 +829,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 key={idx}
                 style={{
                   backgroundColor: light ? '#ffffff' : 'rgba(24, 24, 27, 0.94)',
-                  borderRadius: 18,
-                  padding: '16px 22px',
+                  borderRadius: 20,
+                  padding: '20px 26px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -758,20 +840,20 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                   transform: `translateX(${(1 - rowSpring) * -36}px)`,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                   <span
                     style={{
-                      width: 16,
-                      height: 16,
+                      width: 18,
+                      height: 18,
                       borderRadius: 6,
                       backgroundColor: badgeColors[idx % badgeColors.length],
                     }}
                   />
-                  <span style={{ fontWeight: 800, fontSize: fullScreen ? 28 : 22, color: inkColor }}>
+                  <span style={{ fontWeight: 800, fontSize: fullScreen ? 32 : 22, color: inkColor }}>
                     {it}
                   </span>
                 </div>
-                <span style={{ color: '#22c55e', fontWeight: 900, fontSize: 26 }}>✓</span>
+                <span style={{ color: '#22c55e', fontWeight: 900, fontSize: 30 }}>✓</span>
               </div>
             );
           })}
@@ -779,35 +861,68 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 9. ANILLO RADIAL ANIMADO (DONUT CHART SVG)
+    // 9. ANILLO RADIAL ANIMADO CON HALO ORBITAL Y TARJETA DE CONTEXTO (DONUT)
     if (cType === 'donut') {
       const pct = Math.min(100, Math.max(5, card.numericPercent || 85));
       const animPct = Math.round(pct * Math.min(1, enter));
-      const radius = fullScreen ? (isVertical ? 145 : 110) : 95;
+      const radius = fullScreen ? (isVertical ? 175 : 110) : 95;
       const circumference = 2 * Math.PI * radius;
       const strokeDashoffset = circumference - (circumference * animPct) / 100;
+      const pulseScale = 1 + 0.025 * Math.sin(localFrame / 9);
+      const outerSpin = localFrame * 1.4;
 
       return (
         <div
           style={{
-            transform: `${tiltTransform} scale(${0.88 + 0.12 * enter})`,
+            transform: `${tiltTransform} scale(${(0.88 + 0.12 * enter) * pulseScale})`,
             opacity: enter * exit,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 20,
-            maxWidth: '86%',
+            gap: 24,
+            width: '88%',
           }}
         >
-          <div style={{ position: 'relative', width: radius * 2 + 44, height: radius * 2 + 44 }}>
+          <div
+            style={{
+              position: 'relative',
+              width: radius * 2 + 76,
+              height: radius * 2 + 76,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {/* Aro exterior segmentado rotando continuamente */}
+            <svg
+              width={radius * 2 + 76}
+              height={radius * 2 + 76}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                transform: `rotate(${outerSpin}deg)`,
+              }}
+            >
+              <circle
+                cx={(radius * 2 + 76) / 2}
+                cy={(radius * 2 + 76) / 2}
+                r={radius + 26}
+                fill="none"
+                stroke={palette.secondary}
+                strokeWidth="4"
+                strokeDasharray="24 18"
+                opacity="0.65"
+              />
+            </svg>
+
             <svg width={radius * 2 + 44} height={radius * 2 + 44}>
               <circle
                 cx={radius + 22}
                 cy={radius + 22}
                 r={radius}
-                fill="none"
-                stroke={light ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.14)'}
-                strokeWidth={fullScreen ? 26 : 20}
+                fill="rgba(15, 23, 42, 0.55)"
+                stroke={light ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.14)'}
+                strokeWidth={fullScreen ? 28 : 20}
               />
               <circle
                 cx={radius + 22}
@@ -815,7 +930,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 r={radius}
                 fill="none"
                 stroke={palette.accent}
-                strokeWidth={fullScreen ? 26 : 20}
+                strokeWidth={fullScreen ? 28 : 20}
                 strokeLinecap="round"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
@@ -827,24 +942,44 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 position: 'absolute',
                 inset: 0,
                 display: 'flex',
+                flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontFamily: antonFont,
-                fontSize: fullScreen ? (isVertical ? 96 : 72) : 62,
-                color: inkColor,
               }}
             >
-              {card.statValue || `${animPct}%`}
+              <span
+                style={{
+                  fontFamily: antonFont,
+                  fontSize: fullScreen ? (isVertical ? 114 : 72) : 62,
+                  color: inkColor,
+                  lineHeight: 0.95,
+                }}
+              >
+                {card.statValue || `${animPct}%`}
+              </span>
+              <span
+                style={{
+                  marginTop: 6,
+                  fontSize: 18,
+                  fontWeight: 800,
+                  color: palette.secondary,
+                  letterSpacing: 1.5,
+                  textTransform: 'uppercase',
+                }}
+              >
+                IMPACTO REAL
+              </span>
             </div>
           </div>
+
           <div
             style={{
               backgroundColor: palette.accent,
               color: '#ffffff',
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 44 : 34) : 30,
-              padding: '10px 28px',
-              borderRadius: 14,
+              fontSize: fullScreen ? (isVertical ? 50 : 34) : 30,
+              padding: '12px 34px',
+              borderRadius: 16,
               textTransform: 'uppercase',
               letterSpacing: 1.2,
               textAlign: 'center',
@@ -861,8 +996,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     if (cType === 'bars') {
       const leftLabel = items[0] || 'Antes';
       const rightLabel = items[1] || 'Con IA';
-      const bar1Height = interpolate(enter, [0, 1], [10, 95]);
-      const bar2Height = interpolate(enter, [0, 1], [10, 205]);
+      const bar1Height = interpolate(enter, [0, 1], [10, 110]);
+      const bar2Height = interpolate(enter, [0, 1], [10, 240]);
 
       return (
         <div
@@ -873,13 +1008,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             flexDirection: 'column',
             alignItems: 'center',
             gap: 24,
-            width: isVertical ? '84%' : '56%',
+            width: isVertical ? '88%' : '56%',
           }}
         >
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 66 : 50) : 42,
+              fontSize: fullScreen ? (isVertical ? 70 : 50) : 42,
               color: inkColor,
               textTransform: 'uppercase',
               textAlign: 'center',
@@ -893,39 +1028,39 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               display: 'flex',
               alignItems: 'flex-end',
               justifyContent: 'center',
-              gap: 44,
-              height: 310,
-              padding: '20px 32px',
-              backgroundColor: light ? '#ffffff' : 'rgba(24,24,27,0.88)',
-              borderRadius: 28,
+              gap: 54,
+              height: 360,
+              padding: '24px 36px',
+              backgroundColor: light ? '#ffffff' : 'rgba(24,24,27,0.9)',
+              borderRadius: 30,
               width: '100%',
               boxShadow: '0 22px 60px rgba(0,0,0,0.45)',
             }}
           >
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
               <div
                 style={{
-                  width: 96,
+                  width: 110,
                   height: bar1Height,
-                  borderRadius: '16px 16px 6px 6px',
+                  borderRadius: '18px 18px 6px 6px',
                   backgroundColor: '#94a3b8',
                 }}
               />
-              <span style={{ fontWeight: 800, fontSize: 22, color: subInkColor }}>{leftLabel}</span>
+              <span style={{ fontWeight: 800, fontSize: 24, color: subInkColor }}>{leftLabel}</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-              <div style={{ fontFamily: antonFont, fontSize: 34, color: palette.accent }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+              <div style={{ fontFamily: antonFont, fontSize: 40, color: palette.accent }}>
                 {card.statValue || '10X'}
               </div>
               <div
                 style={{
-                  width: 96,
+                  width: 110,
                   height: bar2Height,
-                  borderRadius: '16px 16px 6px 6px',
+                  borderRadius: '18px 18px 6px 6px',
                   background: `linear-gradient(180deg, ${palette.secondary} 0%, ${palette.accent} 100%)`,
                 }}
               />
-              <span style={{ fontWeight: 900, fontSize: 22, color: inkColor }}>{rightLabel}</span>
+              <span style={{ fontWeight: 900, fontSize: 24, color: inkColor }}>{rightLabel}</span>
             </div>
           </div>
         </div>
@@ -940,9 +1075,9 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             transform: `${tiltTransform} scale(${0.93 + 0.07 * enter})`,
             opacity: enter * exit,
             backgroundColor: '#ffffff',
-            borderRadius: 28,
-            padding: fullScreen ? (isVertical ? '36px 42px' : '28px 36px') : '24px 30px',
-            width: isVertical ? '84%' : '54%',
+            borderRadius: 30,
+            padding: fullScreen ? (isVertical ? '42px 44px' : '28px 36px') : '24px 30px',
+            width: isVertical ? '88%' : '54%',
             boxShadow: '0 28px 70px rgba(0, 0, 0, 0.55)',
             border: '1px solid rgba(15, 23, 42, 0.08)',
           }}
@@ -950,18 +1085,18 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 64 : 50) : isVertical ? 48 : 38,
+              fontSize: fullScreen ? (isVertical ? 68 : 50) : isVertical ? 48 : 38,
               lineHeight: 1,
               color: '#0f172a',
               textAlign: 'center',
               letterSpacing: 1,
-              marginBottom: fullScreen ? 26 : 16,
+              marginBottom: fullScreen ? 28 : 16,
               textTransform: 'uppercase',
             }}
           >
             {card.title}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: fullScreen ? 16 : 10 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: fullScreen ? 18 : 10 }}>
             {items.slice(0, 4).map((item, idx) => {
               const checkStartFrame = idx * stepInterval;
               const isChecked = localFrame >= checkStartFrame;
@@ -977,17 +1112,17 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 16,
-                    paddingBottom: idx < items.length - 1 ? (fullScreen ? 14 : 8) : 0,
+                    gap: 18,
+                    paddingBottom: idx < items.length - 1 ? (fullScreen ? 16 : 8) : 0,
                     borderBottom: idx < items.length - 1 ? '1px solid #e2e8f0' : 'none',
                     opacity: isChecked ? 1 : 0.45,
                   }}
                 >
                   <div
                     style={{
-                      width: fullScreen ? 38 : 30,
-                      height: fullScreen ? 38 : 30,
-                      borderRadius: 9,
+                      width: fullScreen ? 42 : 30,
+                      height: fullScreen ? 42 : 30,
+                      borderRadius: 10,
                       backgroundColor: isChecked ? palette.accent : '#ffffff',
                       border: isChecked ? 'none' : '2.5px solid #1e293b',
                       display: 'flex',
@@ -995,7 +1130,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                       justifyContent: 'center',
                       color: '#ffffff',
                       fontWeight: 900,
-                      fontSize: fullScreen ? 22 : 17,
+                      fontSize: fullScreen ? 24 : 17,
                       transform: `scale(${isChecked ? 0.85 + 0.15 * checkSpring : 1})`,
                       flexShrink: 0,
                     }}
@@ -1006,7 +1141,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     style={{
                       color: '#0f172a',
                       fontWeight: 800,
-                      fontSize: fullScreen ? (isVertical ? 32 : 24) : isVertical ? 25 : 20,
+                      fontSize: fullScreen ? (isVertical ? 34 : 24) : isVertical ? 25 : 20,
                     }}
                   >
                     {item}
@@ -1027,7 +1162,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: fullScreen ? 28 : 18,
+            gap: fullScreen ? 30 : 18,
             opacity: enter * exit,
             transform: tiltTransform,
             width: '90%',
@@ -1036,7 +1171,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 76 : 58) : isVertical ? 54 : 42,
+              fontSize: fullScreen ? (isVertical ? 78 : 58) : isVertical ? 54 : 42,
               color: inkColor,
               letterSpacing: 1.5,
               textTransform: 'uppercase',
@@ -1044,7 +1179,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           >
             {card.title}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 16 }}>
             {items.slice(0, 3).map((pill, idx) => {
               const pSpring = spring({
                 frame: Math.max(0, localFrame - idx * stepInterval),
@@ -1057,11 +1192,11 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                   style={{
                     backgroundColor: light ? '#0f172a' : '#ffffff',
                     color: light ? '#ffffff' : '#0f172a',
-                    padding: fullScreen ? '16px 28px' : '12px 22px',
+                    padding: fullScreen ? '18px 32px' : '12px 22px',
                     borderRadius: 999,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 10,
+                    gap: 12,
                     boxShadow: '0 14px 35px rgba(0,0,0,0.35)',
                     opacity: pSpring,
                     transform: `translateY(${(1 - pSpring) * 22}px) scale(${0.9 + 0.1 * pSpring})`,
@@ -1069,8 +1204,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 >
                   <span
                     style={{
-                      width: 14,
-                      height: 14,
+                      width: 16,
+                      height: 16,
                       borderRadius: 999,
                       backgroundColor: palette.accent,
                       display: 'inline-block',
@@ -1079,7 +1214,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                   <span
                     style={{
                       fontFamily: antonFont,
-                      fontSize: fullScreen ? (isVertical ? 32 : 24) : isVertical ? 24 : 20,
+                      fontSize: fullScreen ? (isVertical ? 36 : 24) : isVertical ? 24 : 20,
                       letterSpacing: 0.8,
                       textTransform: 'uppercase',
                     }}
@@ -1106,8 +1241,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             opacity: enter * exit,
             backgroundColor: '#fafaf9',
-            borderRadius: 24,
-            width: isVertical ? '85%' : '58%',
+            borderRadius: 28,
+            width: isVertical ? '88%' : '58%',
             boxShadow: '0 30px 80px rgba(0, 0, 0, 0.55)',
             overflow: 'hidden',
             border: '1px solid rgba(15, 23, 42, 0.12)',
@@ -1117,27 +1252,27 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           <div
             style={{
               backgroundColor: '#f4f4f5',
-              padding: '14px 20px',
+              padding: '16px 22px',
               borderBottom: '1px solid #e4e4e7',
               display: 'flex',
               alignItems: 'center',
               gap: 8,
             }}
           >
-            <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#ef4444' }} />
-            <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#f59e0b' }} />
-            <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#22c55e' }} />
-            <span style={{ marginLeft: 12, fontWeight: 800, fontSize: 18, color: '#18181b' }}>
+            <span style={{ width: 13, height: 13, borderRadius: 99, backgroundColor: '#ef4444' }} />
+            <span style={{ width: 13, height: 13, borderRadius: 99, backgroundColor: '#f59e0b' }} />
+            <span style={{ width: 13, height: 13, borderRadius: 99, backgroundColor: '#22c55e' }} />
+            <span style={{ marginLeft: 12, fontWeight: 800, fontSize: 20, color: '#18181b' }}>
               {card.title}
             </span>
           </div>
-          <div style={{ padding: fullScreen ? '28px 32px' : '20px 24px' }}>
+          <div style={{ padding: fullScreen ? '32px 34px' : '20px 24px' }}>
             {card.subtitle && (
-              <div style={{ fontSize: fullScreen ? 28 : 22, fontWeight: 800, color: '#09090b', marginBottom: 16 }}>
+              <div style={{ fontSize: fullScreen ? 30 : 22, fontWeight: 800, color: '#09090b', marginBottom: 18 }}>
                 {card.subtitle}
               </div>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {(items.length > 0 ? items : ['Automatización IA', 'Render Remotion']).slice(0, 3).map((row, idx) => {
                 const activeToggle = localFrame >= idx * stepInterval;
                 return (
@@ -1146,20 +1281,20 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     style={{
                       backgroundColor: activeToggle ? '#fef2f2' : '#ffffff',
                       border: activeToggle ? `2px solid ${palette.accent}` : '1px solid #e4e4e7',
-                      borderRadius: 14,
-                      padding: '14px 18px',
+                      borderRadius: 16,
+                      padding: '16px 20px',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
                     }}
                   >
-                    <span style={{ fontWeight: 800, fontSize: fullScreen ? 24 : 19, color: '#18181b' }}>
+                    <span style={{ fontWeight: 800, fontSize: fullScreen ? 26 : 19, color: '#18181b' }}>
                       {row}
                     </span>
                     <span
                       style={{
-                        width: 38,
-                        height: 22,
+                        width: 42,
+                        height: 24,
                         borderRadius: 99,
                         backgroundColor: activeToggle ? palette.accent : '#d4d4d8',
                         position: 'relative',
@@ -1168,13 +1303,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     >
                       <span
                         style={{
-                          width: 16,
-                          height: 16,
+                          width: 18,
+                          height: 18,
                           borderRadius: 99,
                           backgroundColor: '#ffffff',
                           position: 'absolute',
                           top: 3,
-                          left: activeToggle ? 19 : 3,
+                          left: activeToggle ? 21 : 3,
                         }}
                       />
                     </span>
@@ -1184,8 +1319,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             </div>
           </div>
           <svg
-            width="34"
-            height="34"
+            width="36"
+            height="36"
             viewBox="0 0 24 24"
             style={{
               position: 'absolute',
@@ -1215,18 +1350,18 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       return (
         <div
           style={{
-            width: isVertical ? '86%' : '62%',
+            width: isVertical ? '88%' : '62%',
             opacity: enter * exit,
             transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
             display: 'flex',
             flexDirection: 'column',
-            gap: 18,
+            gap: 20,
           }}
         >
           <div
             style={{
               fontFamily: antonFont,
-              fontSize: fullScreen ? (isVertical ? 60 : 46) : 40,
+              fontSize: fullScreen ? (isVertical ? 64 : 46) : 40,
               color: inkColor,
               textAlign: 'center',
               textTransform: 'uppercase',
@@ -1238,23 +1373,23 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             style={{
               backgroundColor: '#18181b',
               border: '2px solid rgba(244, 63, 94, 0.55)',
-              borderRadius: 22,
-              padding: '22px 26px',
+              borderRadius: 24,
+              padding: '24px 28px',
               transform: 'rotate(-1.5deg)',
             }}
           >
             <div style={{ color: '#fb7185', fontWeight: 900, fontSize: 18, marginBottom: 6 }}>
               ✕ ANTES
             </div>
-            <div style={{ color: '#f4f4f5', fontWeight: 800, fontSize: fullScreen ? 36 : 26 }}>
+            <div style={{ color: '#f4f4f5', fontWeight: 800, fontSize: fullScreen ? 38 : 26 }}>
               {items[0].replace(/^antes:\s*/i, '')}
             </div>
           </div>
           <div
             style={{
               backgroundColor: '#ffffff',
-              borderRadius: 22,
-              padding: '24px 26px',
+              borderRadius: 24,
+              padding: '26px 28px',
               transform: `rotate(1.2deg) translateY(${(1 - secondAppear) * 24}px)`,
               opacity: secondAppear,
               boxShadow: '0 22px 55px rgba(0,0,0,0.45)',
@@ -1264,7 +1399,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             <div style={{ color: '#16a34a', fontWeight: 900, fontSize: 18, marginBottom: 6 }}>
               ✓ CON IA + REMOTION
             </div>
-            <div style={{ color: '#09090b', fontWeight: 900, fontSize: fullScreen ? 38 : 28 }}>
+            <div style={{ color: '#09090b', fontWeight: 900, fontSize: fullScreen ? 40 : 28 }}>
               {items[1].replace(/^ahora:\s*/i, '')}
             </div>
           </div>
@@ -1279,7 +1414,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           transform: `${tiltTransform} scale(${0.92 + 0.08 * enter})`,
           opacity: enter * exit,
           textAlign: 'center',
-          maxWidth: '86%',
+          maxWidth: '88%',
         }}
       >
         <div
@@ -1287,12 +1422,12 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             display: 'inline-block',
             backgroundColor: palette.accent,
             color: '#ffffff',
-            fontSize: 16,
+            fontSize: 18,
             fontWeight: 900,
-            padding: '5px 14px',
+            padding: '6px 18px',
             borderRadius: 999,
             letterSpacing: 1.5,
-            marginBottom: 14,
+            marginBottom: 16,
           }}
         >
           ● CLAVE
@@ -1300,7 +1435,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         <div
           style={{
             fontFamily: antonFont,
-            fontSize: fullScreen ? (isVertical ? 82 : 62) : isVertical ? 58 : 44,
+            fontSize: fullScreen ? (isVertical ? 90 : 62) : isVertical ? 58 : 44,
             lineHeight: 1.02,
             color: inkColor,
             textTransform: 'uppercase',
@@ -1312,11 +1447,11 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         {card.subtitle && (
           <div
             style={{
-              marginTop: 14,
+              marginTop: 16,
               fontFamily: playfairFont,
               fontStyle: 'italic',
               fontWeight: 700,
-              fontSize: fullScreen ? (isVertical ? 40 : 30) : isVertical ? 30 : 24,
+              fontSize: fullScreen ? (isVertical ? 44 : 30) : isVertical ? 30 : 24,
               color: palette.secondary,
             }}
           >
@@ -1348,11 +1483,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         <EditorialBackdrop
           frame={frame}
           variant={isLightScene ? 'light' : 'dark'}
+          accentColor={palette.accent}
           accentGlow={palette.glow}
+          isVertical={isVertical}
         />
       )}
 
-      {/* Efectos de Sonido (SFX) Sincronizados con Volumen Calibrado */}
+      {/* Efectos de Sonido (SFX) Ultrasuaves Calibrados */}
       {cards.map((card, cIdx) => {
         const startFrame = Math.max(0, Math.round(card.start * fps));
         const dur = card.duration || 3.4;
@@ -1375,13 +1512,13 @@ export const ProVideo: React.FC<ProVideoProps> = ({
 
         return (
           <React.Fragment key={`sfx-${cIdx}`}>
-            <Sequence from={startFrame} durationInFrames={12}>
-              <Audio src={staticFile('sfx/whoosh.wav')} volume={0.58} />
+            <Sequence from={startFrame} durationInFrames={10}>
+              <Audio src={staticFile('sfx/whoosh.wav')} volume={0.18} />
             </Sequence>
 
             {isMetricScene && (
-              <Sequence from={startFrame + 3} durationInFrames={15}>
-                <Audio src={staticFile('sfx/ding.wav')} volume={0.55} />
+              <Sequence from={startFrame + 3} durationInFrames={14}>
+                <Audio src={staticFile('sfx/ding.wav')} volume={0.32} />
               </Sequence>
             )}
 
@@ -1390,9 +1527,9 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                 <Sequence
                   key={`pop-${cIdx}-${iIdx}`}
                   from={startFrame + iIdx * stepInterval}
-                  durationInFrames={8}
+                  durationInFrames={7}
                 >
-                  <Audio src={staticFile('sfx/pop.wav')} volume={0.62} />
+                  <Audio src={staticFile('sfx/pop.wav')} volume={0.35} />
                 </Sequence>
               ))}
           </React.Fragment>
@@ -1447,6 +1584,39 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         />
       </div>
 
+      {/* Indicador Superior de Capítulo (Llena el espacio superior en 9:16 Faceless) */}
+      {isFaceless && isVertical && activeCard && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 72,
+            left: 0,
+            right: 0,
+            display: 'flex',
+            justifyContent: 'center',
+            zIndex: 42,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: isLightScene ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.08)',
+              border: isLightScene
+                ? '1px solid rgba(15, 23, 42, 0.14)'
+                : '1px solid rgba(255, 255, 255, 0.16)',
+              color: isLightScene ? '#334155' : '#cbd5e1',
+              padding: '6px 20px',
+              borderRadius: 999,
+              fontSize: 18,
+              fontWeight: 800,
+              letterSpacing: 1.5,
+              textTransform: 'uppercase',
+            }}
+          >
+            0{resolvedIndex + 1} / 0{cards.length} · {activeCard.title}
+          </div>
+        </div>
+      )}
+
       {/* B-Roll en ventana flotante (solo Talking Head) */}
       {!isFaceless && activeBroll && !activeCard && (() => {
         const localFrame = Math.max(0, Math.round((currentTime - activeBroll.start) * fps));
@@ -1481,10 +1651,16 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: isFaceless && isVertical ? 140 : 0,
+            top: isFaceless && isVertical ? 240 : 0,
             left: 0,
             right: 0,
-            bottom: isSplitMode ? (isVertical ? '52%' : '55%') : 0,
+            bottom: isSplitMode
+              ? isVertical
+                ? '52%'
+                : '55%'
+              : isFaceless && isVertical
+              ? 180
+              : 0,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1492,6 +1668,47 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           }}
         >
           {renderEditorialStage(activeCard, !isSplitMode)}
+        </div>
+      )}
+
+      {/* Cintillo Inferior de Contexto (Equilibra el espacio inferior en 9:16 Faceless) */}
+      {isFaceless && isVertical && activeCard && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 115,
+            left: 56,
+            right: 56,
+            display: 'flex',
+            justifyContent: 'center',
+            zIndex: 42,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: isLightScene ? '#0f172a' : 'rgba(15, 23, 42, 0.85)',
+              border: `1.5px solid ${palette.accent}`,
+              color: '#f8fafc',
+              padding: '12px 26px',
+              borderRadius: 999,
+              fontSize: 20,
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              boxShadow: '0 14px 35px rgba(0, 0, 0, 0.35)',
+            }}
+          >
+            <span
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: 99,
+                backgroundColor: palette.secondary,
+              }}
+            />
+            <span>edita.red · Producción Automatizada con IA</span>
+          </div>
         </div>
       )}
 
@@ -1512,7 +1729,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: isFaceless && isVertical ? 135 : undefined,
+            top: isFaceless && isVertical ? 145 : undefined,
             bottom: isFaceless
               ? isVertical
                 ? undefined
@@ -1553,7 +1770,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                   position: 'relative',
                   color: textColor,
                   fontWeight: 800,
-                  fontSize: isVertical ? 52 : 42,
+                  fontSize: isVertical ? 54 : 42,
                   lineHeight: 1.15,
                   padding: '4px 12px',
                   border: isActive
