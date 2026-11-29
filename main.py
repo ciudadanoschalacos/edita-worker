@@ -47,7 +47,6 @@ def run_cmd(cmd: list[str]):
 
 
 async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) -> list[dict]:
-    # Normaliza fonéticamente "video" a "vídeo" solo para el audio (los subtítulos conservan "video")
     spoken_text = re.sub(r"\bvideo(s)?\b", r"vídeo\1", text, flags=re.IGNORECASE)
     communicate = edge_tts.Communicate(spoken_text, voice_name, rate="+6%")
     words_timing = []
@@ -58,7 +57,6 @@ async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) 
             elif chunk["type"] == "WordBoundary":
                 start_sec = chunk["offset"] / 10_000_000.0
                 dur_sec = chunk["duration"] / 10_000_000.0
-                # Restaura la grafía original sin tilde si el token era "vídeo"
                 clean_word = re.sub(r"\bvídeo(s)?\b", r"video\1", chunk["text"], flags=re.IGNORECASE)
                 words_timing.append({
                     "word": clean_word,
@@ -144,7 +142,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         for i, s in enumerate(sentences)
     )
 
-scene_catalog = (
+    scene_catalog = (
         "Tipos visuales disponibles (NUNCA repitas el mismo tipo dos veces seguidas):\n"
         "1. 'line_chart': curva de crecimiento exponencial, subida de ventas, tráfico o resultados ('statValue': '+300%' o '3X', 'title': máx 3 palabras).\n"
         "2. 'gauge_meter': velocímetro / medidor de eficiencia, rendimiento o productividad ('numericPercent': int 75-98, 'statValue': '95%', 'title': máx 3 palabras).\n"
@@ -176,7 +174,7 @@ scene_catalog = (
             f"   - 'end': float (fin exacto de esa frase)\n"
             f"   - 'theme': SOLO uno de estos 4 valores exactos: 'urgent' | 'growth' | 'tech' | 'creative'\n"
             f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
-            f"   - 'type': uno de los 12 tipos del catálogo (distinto al de la frase anterior)\n"
+            f"   - 'type': uno de los 15 tipos del catálogo (distinto al de la frase anterior)\n"
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
         )
@@ -218,14 +216,12 @@ scene_catalog = (
             if c.get("theme") not in valid_themes:
                 c["theme"] = "tech"
 
-            # Evitar repetir el mismo diseño en dos frases consecutivas
             c_type = c.get("type", "hero_title")
             if c_type == prev_type:
                 c_type = alt_types[idx % len(alt_types)]
             c["type"] = c_type
             prev_type = c_type
 
-            # Evitar que statValue y title digan exactamente lo mismo
             stat_v = str(c.get("statValue") or "").strip()
             title_v = str(c.get("title") or "").strip()
             if stat_v and (title_v.upper() == stat_v.upper() or stat_v.upper() in title_v.upper()):
