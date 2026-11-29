@@ -135,8 +135,10 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
 def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
     full_prompt = (
-        f"{prompt_en}. Flat 2D vector editorial illustration, Kurzgesagt style, "
-        f"clean bold geometric shapes, vibrant colors, STRICTLY NO signs, NO banners, NO text, NO letters, NO numbers inside the image."
+        f"{prompt_en}. Bright cheerful flat 2D geometric vector infographic illustration, "
+        f"daylight sky blue background (#56A8F5), pastel warm colors (coral pink, mint green, sky blue, warm sand), "
+        f"crisp straight edges, solid flat color fills with zero gradients, zero painterly textures, "
+        f"STRICTLY NO signs, NO banners, NO words, NO letters, NO numbers anywhere in the image."
     )
     img_res = openai_client.images.generate(
         model="gpt-image-1-mini",
@@ -160,7 +162,7 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         for i, s in enumerate(sentences[:7])
     )
 
-  prompt_story = (
+    prompt_story = (
         f"Eres un director de arte de infografías animadas estilo Kurzgesagt / Infografía vectorial 2D alegre.\n"
         f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
         f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
@@ -168,9 +170,9 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         f"- 'end': float\n"
         f"- 'imagePrompt': descripción en INGLÉS usando SIEMPRE este estilo exacto: 'bright cheerful flat 2D geometric vector infographic illustration, daylight sky blue background (#56A8F5), pastel warm colors (coral pink, mint green, sky blue, warm sand), crisp straight edges, solid flat color fills with zero gradients, zero painterly brush textures, zero raindrops drawn in the image, NO text, NO letters, NO numbers, NO labels anywhere'\n"
         f"- 'weather': 'rain' (si habla de lluvia/tormenta) o 'none'\n"
-        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel), 'flood_waves' (si habla de agua acumulándose) o 'none'\n"
+        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de agua acumulándose o inundación) o 'none'\n"
         f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS') o ''\n"
-        f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras) solo en 1 o 2 escenas clave, o ''\n"
+        f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
         f"- 'cameraMotion': 'zoom_in' | 'zoom_out' | 'pan_right'\n"
     )
 
@@ -190,7 +192,7 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
 
         img_res = openai_client.images.generate(
             model="gpt-image-1-mini",
-            prompt=sc.get("imagePrompt", "Flat 2D vector illustration of a modern city street, clean geometric shapes, no text"),
+            prompt=sc.get("imagePrompt", "Bright cheerful flat 2D geometric vector illustration of colorful pastel houses under a daylight sky blue background, crisp straight edges, zero text"),
             size=img_size,
             quality="low",
         )
