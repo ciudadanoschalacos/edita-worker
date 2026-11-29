@@ -254,6 +254,64 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
 
     return clean_th_cards, parsed.get("clips", [])[:2]
 
+def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: str) -> list[dict]:
+    sentences = group_words_into_sentences(words)
+    total_dur = max((w["end"] for w in words), default=25.0)
+    sentences_text = "\n".join(
+        f"Escena {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
+        for i, s in enumerate(sentences[:8])
+    )
+
+    prompt_story = (
+        f"Eres un director de arte de documentales animados estilo Kurzgesagt / Infografía vectorial 2D.\n"
+        f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
+        f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
+        f"- 'start': float\n"
+        f"- 'end': float\n"
+        f"- 'imagePrompt': descripción detallada en INGLÉS de la escena en estilo 'flat 2D vector illustration, Kurzgesagt editorial documentary style, bold clean geometric shapes, rich colors, NO text, NO letters, NO numbers inside the image'\n"
+        f"- 'weather': 'rain' (si habla de lluvia/agua/tormenta) o 'none'\n"
+        f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
+        f"- 'cameraMotion': 'zoom_in' | 'zoom_out' | 'pan_right'\n"
+    )
+
+    chat = openai_client.chat.completions.create(
+        model="gpt-4o-mini",
+        response_format={"type": "json_object"},
+        messages=[{"role": "user", "content": prompt_story}],
+    )
+    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:7]
+    img_size = "1024x1536" if formato == "9:16" else "1536x1024"
+
+    final_scenes = []
+    for idx, sc in enumerate(raw_scenes):
+        s_t = 0.0 if idx == 0 else float(sc.get("start", 0))
+        next_s = float(raw_scenes[idx + 1].get("start", total_dur + 0.6)) if idx + 1 < len(raw_scenes) else total_dur + 0.7
+        dur = round(max(2.5, next_s - s_t), 2)
+
+        img_res = openai_client.images.generate(
+            model="gpt-image-1-mini",
+            prompt=sc.get("imagePrompt", "Flat 2D vector illustration of a modern city street, clean geometric shapes, no text"),
+            size=img_size,
+            quality="low",
+        )
+        import base64
+        b64_data = img_res.data[0].b64_json
+        img_bytes = base64.b64decode(b64_data)
+        storage_path = f"{codigo}/story_scene_{idx}.png"
+        supabase.storage.from_("videos-editados").upload(
+            storage_path, img_bytes, {"content-type": "image/png", "upsert": "true"}
+        )
+        public_img_url = supabase.storage.from_("videos-editados").get_public_url(storage_path)
+
+        final_scenes.append({
+            "start": round(s_t, 2),
+            "duration": dur,
+            "imageUrl": public_img_url,
+            "weather": sc.get("weather", "none"),
+            "stampText": sc.get("stampText", ""),
+            "cameraMotion": sc.get("cameraMotion", "zoom_in"),
+        })
+    return final_scenes
 
 def process_video_job(codigo: str):
     print(f"[{codigo}] 1. Iniciando job en Cloud Run...", flush=True)
@@ -436,6 +494,36 @@ actual_path = ruta_orig
                         voice_storage_path, vf.read(), {"content-type": "audio/mpeg", "upsert": "true"}
                     )
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
+
+if modalidad == "story_animated":
+                story_scenes = generate_story_scenes_and_images(codigo, words, formato)
+                max_sec = max((w["end"] for w in words), default=20.0)
+                props_payload = {
+                    "modalidad": "story_animated",
+                    "audioUrl": media_public_url,
+                    "formato": formato,
+                    "durationInFrames": int(round((max_sec + 0.8) * 30)),
+                    "words": words,
+                    "scenes": story_scenes,
+                }
+            else:
+                cards_plan, broll_plan = plan_editorial_scenes(full_text, words, modalidad)
+                brolls_for_remotion = (
+                    fetch_pixabay_urls(broll_plan, formato, limit=2)
+                    if modalidad == "talking_head"
+                    else []
+                )
+                max_sec = max((w["end"] for w in words), default=15.0)
+                props_payload = {
+                    "modalidad": modalidad,
+                    "videoUrl": media_public_url if modalidad == "talking_head" else "",
+                    "audioUrl": media_public_url if modalidad == "faceless" else "",
+                    "formato": formato,
+                    "durationInFrames": int(round((max_sec + 0.8) * 30)),
+                    "words": words,
+                    "cards": cards_plan,
+                    "brolls": brolls_for_remotion,
+                }
 
             cards_plan, broll_plan = plan_editorial_scenes(full_text, words, modalidad)
             brolls_for_remotion = (
