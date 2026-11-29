@@ -6,6 +6,7 @@ import asyncio
 import subprocess
 import tempfile
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 import requests
 import edge_tts
 from fastapi import FastAPI, BackgroundTasks, HTTPException
@@ -154,66 +155,112 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
     return supabase.storage.from_("videos-editados").get_public_url(storage_path)
 
 
-def generate_story_svg_scenes(words: list[dict], formato: str) -> list[dict]:
+def _render_layered_pair(codigo: str, idx: int, sc: dict, img_size: str) -> tuple[str, str]:
+    style_suffix = (
+        "bright cheerful flat 2D geometric vector art style, clean pastel colors, "
+        "crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, "
+        "zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers"
+    )
+    bg_prompt = f"{sc.get('bgPrompt', 'Cheerful coastal town with pastel houses under daylight sky blue #56A8F5')}, empty foreground for animation overlay, {style_suffix}"
+    bg_res = openai_client.images.generate(
+        model="gpt-image-1-mini",
+        prompt=bg_prompt,
+        size=img_size,
+        quality="low",
+    )
+    bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
+    bg_path = f"{codigo}/story_bg_{idx}.png"
+    supabase.storage.from_("videos-editados").upload(
+        bg_path, bg_bytes, {"content-type": "image/png", "upsert": "true"}
+    )
+    bg_url = supabase.storage.from_("videos-editados").get_public_url(bg_path)
+
+    hero_url = ""
+    hero_prompt_raw = (sc.get("heroPrompt") or "").strip()
+    if hero_prompt_raw:
+        hero_prompt = (
+            f"Single isolated object centered with generous margin: {hero_prompt_raw}, "
+            f"isolated on completely transparent background, {style_suffix}"
+        )
+        hero_res = openai_client.images.generate(
+            model="gpt-image-1-mini",
+            prompt=hero_prompt,
+            size="1024x1024",
+            quality="low",
+            background="transparent",
+            output_format="png",
+        )
+        hero_bytes = base64.b64decode(hero_res.data[0].b64_json)
+        hero_path = f"{codigo}/story_hero_{idx}.png"
+        supabase.storage.from_("videos-editados").upload(
+            hero_path, hero_bytes, {"content-type": "image/png", "upsert": "true"}
+        )
+        hero_url = supabase.storage.from_("videos-editados").get_public_url(hero_path)
+
+    return bg_url, hero_url
+
+
+def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) -> list[dict]:
     sentences = group_words_into_sentences(words)
     total_dur = max((w["end"] for w in words), default=25.0)
     sentences_text = "\n".join(
         f"Escena {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
-        for i, s in enumerate(sentences[:7])
+        for i, s in enumerate(sentences[:6])
     )
-    vb = "0 0 1080 1920" if formato == "9:16" else "0 0 1920 1080"
 
     prompt_story = (
-        f"Eres un director de arte e ilustrador vectorial experto en Motion Graphics 2D/2.5D estilo Kurzgesagt / Infografía animada.\n"
-        f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
-        f"Para cada escena debes programar un código SVG completo (`viewBox='{vb}'`) con diseño alegre, luminoso (cielo #56A8F5 o mesa cálida #D49B54 según la escena), "
-        f"colores pastel vibrantes (casitas/objetos en #F472B6, #60A5FA, #FBBF24, #34D399, #A78BFA), sombras proyectadas suaves y perspectiva isométrica o plana limpia.\n"
-        f"REGLAS ESTRICTAS DEL SVG:\n"
-        f"1. NO incluyas etiquetas <text> ni letras ni números dentro del SVG.\n"
-        f"2. Organiza SIEMPRE el contenido dentro de estos 4 grupos <g> con sus IDs exactos para que Remotion los anime por separado:\n"
-        f"   - `<g id='layer-bg'>`: cielo, sol, fondo o superficie base.\n"
-        f"   - `<g id='layer-midground'>`: escenario principal (ej. bandeja isométrica con casitas, suelo de ciudad, mapa costero, hospital o terreno).\n"
-        f"   - `<g id='layer-hero'>`: objeto protagonista que se mueve o inclina (ej. balde rojo inclinado, nube grande, reloj, grúa o vehículo).\n"
-        f"   - `<g id='layer-fx'>`: detalles dinámicos (ej. chorro de agua, ondas concéntricas, rayos o reflejos).\n"
-        f"3. Usa formas geométricas ricas y detalladas (polígonos isométricos, ventanas, techos, árboles con copas redondeadas, elipses con degradados). Evita dibujos simples de 2 líneas.\n\n"
+        f"Eres un director de arte de documentales animados estilo Kurzgesagt / Motion Graphics 2D por capas.\n"
+        f"Divide esta narracion en maximo 6 escenas visuales:\n{sentences_text}\n\n"
+        f"Cada escena tiene DOS CAPAS SEPARADAS que Remotion animara por separado:\n"
+        f"1. 'bgPrompt' (en INGLES): el escenario base o entorno (ej. una bandeja metalica is黑metrica con casitas pastel sobre una mesa de madera, una ciudad costera bajo cielo azul claro #56A8F5, un hospital con arboles, o un terreno de obra). NO incluyas aqui el objeto que se mueve.\n"
+        f"2. 'heroPrompt' (en INGLES): UN SOLO objeto protagonista recortado que entrara y se movera sobre el fondo (ej. 'a bright red bucket tilted pouring a stream of blue water', 'a dark grey storm cloud', 'a construction crane', 'a golden clock', 'a medical cross shield').\n"
+        f"PROHIBIDO pedir graficos estadisticos, barras, tortas o texto en ambos prompts.\n\n"
         f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
         f"- 'start': float\n"
         f"- 'end': float\n"
-        f"- 'svgCode': string con el `<svg viewBox='{vb}' xmlns='http://www.w3.org/2000/svg'>...</svg>` completo y válido\n"
-        f"- 'heroMotion': 'tilt_pour' (inclinar como balde vertiendo) | 'float' (flotar suavemente) | 'slide_in' (entrar desde un lado) | 'pulse' (latir/alertar)\n"
+        f"- 'bgPrompt': string en INGLES\n"
+        f"- 'heroPrompt': string en INGLES (un solo objeto concreto)\n"
+        f"- 'heroMotion': 'tilt_pour' (entra desde la derecha y se inclina vertiendo) | 'drop_top' (cae con rebote desde arriba) | 'slide_right' (entra desde la derecha y flota) | 'pulse' (late en el centro)\n"
+        f"- 'heroX': int entre 25 y 75 (posicion horizontal % del objeto)\n"
+        f"- 'heroY': int entre 32 y 62 (posicion vertical % del objeto, dejando libre el 25% superior para subtitulos)\n"
+        f"- 'heroScale': float entre 0.42 y 0.65 (tamano relativo del objeto)\n"
         f"- 'weather': 'rain' (si habla de lluvia o tormenta) o 'none'\n"
-        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de inundación) o 'none'\n"
-        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS') o ''\n"
-        f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
+        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de agua subiendo o inundacion) o 'none'\n"
+        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en espanol (ej. 'HASTA LOS HOMBROS') o ''\n"
+        f"- 'stampText': opcional, sello corto en ESPANOL MAYUSCULAS (max 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
     )
 
     chat = openai_client.chat.completions.create(
-        model="gpt-4o-mini",
+        model="gpt-4o",
         response_format={"type": "json_object"},
         messages=[{"role": "user", "content": prompt_story}],
     )
-    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:7]
+    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:6]
+    img_size = "1024x1536" if formato == "9:16" else "1536x1024"
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = [
+            pool.submit(_render_layered_pair, codigo, idx, sc, img_size)
+            for idx, sc in enumerate(raw_scenes)
+        ]
+        rendered_pairs = [f.result() for f in futures]
 
     final_scenes = []
     for idx, sc in enumerate(raw_scenes):
         s_t = 0.0 if idx == 0 else float(sc.get("start", 0))
         next_s = float(raw_scenes[idx + 1].get("start", total_dur + 0.6)) if idx + 1 < len(raw_scenes) else total_dur + 0.7
         dur = round(max(2.5, next_s - s_t), 2)
-
-        svg_code = (sc.get("svgCode") or "").strip()
-        if "<svg" not in svg_code:
-            svg_code = (
-                f'<svg viewBox="{vb}" xmlns="http://www.w3.org/2000/svg">'
-                f'<g id="layer-bg"><rect width="100%" height="100%" fill="#56A8F5"/><circle cx="880" cy="240" r="95" fill="#FDE047"/></g>'
-                f'<g id="layer-midground"><rect x="0" y="1100" width="1080" height="820" fill="#D99B52"/><rect x="180" y="920" width="220" height="220" fill="#F472B6"/><rect x="460" y="880" width="240" height="260" fill="#60A5FA"/></g>'
-                f'<g id="layer-hero"></g><g id="layer-fx"></g></svg>'
-            )
+        bg_url, hero_url = rendered_pairs[idx]
 
         final_scenes.append({
             "start": round(s_t, 2),
             "duration": dur,
-            "svgCode": svg_code,
-            "heroMotion": sc.get("heroMotion", "float"),
+            "imageUrl": bg_url,
+            "heroUrl": hero_url,
+            "heroMotion": sc.get("heroMotion", "slide_right"),
+            "heroX": int(sc.get("heroX", 52)),
+            "heroY": int(sc.get("heroY", 45)),
+            "heroScale": float(sc.get("heroScale", 0.52)),
             "weather": sc.get("weather", "none"),
             "overlayType": sc.get("overlayType", "none"),
             "gaugeLabel": sc.get("gaugeLabel", ""),
@@ -563,7 +610,7 @@ def process_video_job(codigo: str):
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
 
             if modalidad == "story_animated":
-                story_scenes = generate_story_svg_scenes(words, formato)
+                story_scenes = generate_story_layered_scenes(codigo, words, formato)
                 max_sec = max((w["end"] for w in words), default=20.0)
                 props_payload = {
                     "modalidad": "story_animated",
