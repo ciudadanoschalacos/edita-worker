@@ -125,7 +125,7 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
         if v_url:
             brolls_out.append({
                 "start": float(item.get("start", 0)),
-                "duration": float(item.get("duration", 2.8)),
+                "duration": float(item.get("duration", 2.6)),
                 "url": v_url,
             })
     return brolls_out
@@ -178,7 +178,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
         )
-  else:
+    else:
         prompt_llm = (
             f"Eres un director de edición para videos Talking Head (persona hablando a cámara).\n"
             f"Frases con tiempos:\n{sentences_text}\n\n"
@@ -236,7 +236,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             synced_cards.append(c)
         return synced_cards, []
 
-   clean_th_cards = []
+    clean_th_cards = []
     last_end = 0.0
     for idx, c in enumerate(raw_cards[:3]):
         s_t = max(float(c.get("start", 1.0)), last_end + 0.4)
