@@ -1773,11 +1773,17 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                   fontSize: isVertical ? 54 : 42,
                   lineHeight: 1.15,
                   padding: '4px 12px',
+                  borderRadius: 10,
+                  textShadow: !isFaceless
+                    ? '0 3px 14px rgba(0, 0, 0, 0.92), 0 1px 3px rgba(0, 0, 0, 0.95)'
+                    : 'none',
                   border: isActive
                     ? '2.5px solid #3b82f6'
                     : '2.5px solid transparent',
                   backgroundColor: isActive
-                    ? 'rgba(59, 130, 246, 0.14)'
+                    ? 'rgba(59, 130, 246, 0.28)'
+                    : !isFaceless
+                    ? 'rgba(9, 9, 11, 0.45)'
                     : 'transparent',
                 }}
               >
