@@ -28,8 +28,9 @@ export interface StorySceneItem {
   duration: number;
   imageUrl: string;
   weather?: 'none' | 'rain' | 'sparks';
+  overlayType?: 'none' | 'flood_waves' | 'level_gauge' | 'radar_pulse';
+  gaugeLabel?: string;
   stampText?: string;
-  captionBadge?: string;
   cameraMotion?: 'zoom_in' | 'zoom_out' | 'pan_right';
 }
 
@@ -42,11 +43,11 @@ export interface StoryVideoProps {
   scenes: StorySceneItem[];
 }
 
-const RainOverlay: React.FC<{ frame: number }> = ({ frame }) => {
-  const drops = Array.from({ length: 28 }).map((_, i) => {
-    const x = (i * 37) % 100;
-    const speed = 18 + (i % 5) * 4;
-    const y = ((frame * speed + i * 65) % 115) - 10;
+const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
+  const drops = Array.from({ length: 42 }).map((_, i) => {
+    const x = (i * 29) % 105;
+    const speed = 24 + (i % 6) * 5;
+    const y = ((frame * speed + i * 53) % 118) - 12;
     return (
       <div
         key={i}
@@ -54,16 +55,154 @@ const RainOverlay: React.FC<{ frame: number }> = ({ frame }) => {
           position: 'absolute',
           left: `${x}%`,
           top: `${y}%`,
-          width: 2.5,
-          height: 36,
-          backgroundColor: 'rgba(186, 230, 253, 0.55)',
+          width: i % 3 === 0 ? 3 : 2,
+          height: i % 2 === 0 ? 48 : 32,
+          backgroundColor: 'rgba(186, 230, 253, 0.62)',
           borderRadius: 99,
-          transform: 'rotate(12deg)',
+          transform: 'rotate(14deg)',
         }}
       />
     );
   });
-  return <AbsoluteFill style={{ pointerEvents: 'none' }}>{drops}</AbsoluteFill>;
+
+  // Destello sutil de relámpago cada ~75 frames
+  const cycle = frame % 75;
+  const flashOpacity =
+    cycle === 10 || cycle === 14 ? 0.24 : cycle === 11 ? 0.1 : 0;
+
+  return (
+    <AbsoluteFill style={{ pointerEvents: 'none' }}>
+      {flashOpacity > 0 && (
+        <AbsoluteFill style={{ backgroundColor: `rgba(224, 242, 254, ${flashOpacity})` }} />
+      )}
+      {drops}
+    </AbsoluteFill>
+  );
+};
+
+const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = ({
+  localFrame,
+  durFrames,
+}) => {
+  const risePct = interpolate(localFrame, [0, durFrames], [14, 34], {
+    extrapolateRight: 'clamp',
+  });
+  const shift1 = (localFrame * 6) % 360;
+  const shift2 = (localFrame * 4) % 360;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        height: `${risePct}%`,
+        pointerEvents: 'none',
+        overflow: 'hidden',
+      }}
+    >
+      <svg
+        viewBox="0 0 1200 220"
+        preserveAspectRatio="none"
+        style={{
+          position: 'absolute',
+          top: -36,
+          left: `-${shift1 / 4}%`,
+          width: '160%',
+          height: 60,
+        }}
+      >
+        <path
+          d="M0,30 Q150,0 300,30 T600,30 T900,30 T1200,30 L1200,220 L0,220 Z"
+          fill="rgba(14, 165, 233, 0.42)"
+        />
+      </svg>
+      <svg
+        viewBox="0 0 1200 220"
+        preserveAspectRatio="none"
+        style={{
+          position: 'absolute',
+          top: -22,
+          left: `-${shift2 / 5}%`,
+          width: '160%',
+          height: 55,
+        }}
+      >
+        <path
+          d="M0,25 Q150,55 300,25 T600,25 T900,25 T1200,25 L1200,220 L0,220 Z"
+          fill="rgba(2, 132, 199, 0.52)"
+        />
+      </svg>
+      <div
+        style={{
+          position: 'absolute',
+          top: 24,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          background: 'linear-gradient(180deg, rgba(2,132,199,0.52) 0%, rgba(3,105,161,0.78) 100%)',
+        }}
+      />
+    </div>
+  );
+};
+
+const LevelGaugeOverlay: React.FC<{
+  localFrame: number;
+  durFrames: number;
+  label?: string;
+}> = ({ localFrame, durFrames, label }) => {
+  const fill = interpolate(localFrame, [8, Math.max(20, durFrames - 10)], [15, 88], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        right: 36,
+        top: '36%',
+        width: 74,
+        height: 360,
+        backgroundColor: 'rgba(15, 23, 42, 0.86)',
+        border: '3px solid rgba(56, 189, 248, 0.85)',
+        borderRadius: 20,
+        padding: 10,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-end',
+        boxShadow: '0 18px 45px rgba(0,0,0,0.65)',
+        zIndex: 35,
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          height: `${fill}%`,
+          background: 'linear-gradient(180deg, #ef4444 0%, #0ea5e9 100%)',
+          borderRadius: 12,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          top: -42,
+          right: 0,
+          backgroundColor: '#ef4444',
+          color: '#fff',
+          fontWeight: 800,
+          fontSize: 20,
+          padding: '4px 12px',
+          borderRadius: 10,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label || 'NIVEL CRÍTICO'}
+      </div>
+    </div>
+  );
 };
 
 export const StoryVideo: React.FC<StoryVideoProps> = ({
@@ -92,26 +231,31 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  // Movimiento de cámara continuo (Ken Burns)
-  let scale = 1.05;
+  // Movimiento de cámara más dinámico (zoom + paneo + flotación suave)
+  const floatY = Math.sin(localFrame / 14) * 8;
+  let scale = 1.08;
   let translateX = 0;
+
   if (activeScene?.cameraMotion === 'zoom_out') {
-    scale = interpolate(localFrame, [0, sceneDurFrames], [1.14, 1.02], { extrapolateRight: 'clamp' });
+    scale = interpolate(localFrame, [0, sceneDurFrames], [1.22, 1.05], { extrapolateRight: 'clamp' });
   } else if (activeScene?.cameraMotion === 'pan_right') {
-    scale = 1.1;
-    translateX = interpolate(localFrame, [0, sceneDurFrames], [-24, 24], { extrapolateRight: 'clamp' });
+    scale = 1.15;
+    translateX = interpolate(localFrame, [0, sceneDurFrames], [-38, 38], { extrapolateRight: 'clamp' });
   } else {
-    scale = interpolate(localFrame, [0, sceneDurFrames], [1.02, 1.13], { extrapolateRight: 'clamp' });
+    scale = interpolate(localFrame, [0, sceneDurFrames], [1.05, 1.2], { extrapolateRight: 'clamp' });
   }
 
-  // Sello rojo animado estilo documental
+  // Sello rojo animado con impacto y micro-temblor al caer
   const stampEnter = spring({
-    frame: Math.max(0, localFrame - 12),
+    frame: Math.max(0, localFrame - 10),
     fps,
-    config: { damping: 11, stiffness: 180 },
+    config: { damping: 10, stiffness: 210 },
   });
+  const impactShake =
+    localFrame >= 10 && localFrame <= 18
+      ? Math.sin(localFrame * 3.5) * (18 - localFrame) * 1.1
+      : 0;
 
-  // Subtítulos palabra por palabra con caja roja
   const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end + 0.2);
   const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 4) : -1;
   const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 4, chunkIndex * 4 + 4) : [];
@@ -130,7 +274,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </Sequence>
       ))}
 
-      {/* Ilustración de fondo con movimiento de cámara */}
+      {/* Ilustración de fondo con movimiento de cámara 2.5D */}
       {activeScene?.imageUrl && (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
@@ -139,22 +283,37 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
               width: '100%',
               height: '100%',
               objectFit: 'cover',
-              transform: `scale(${scale}) translateX(${translateX}px)`,
+              transform: `scale(${scale}) translate(${translateX}px, ${floatY + impactShake}px)`,
             }}
           />
         </AbsoluteFill>
+      )}
+
+      {/* Olas de agua animadas subiendo cuando hay inundación */}
+      {(activeScene?.overlayType === 'flood_waves' || activeScene?.weather === 'rain') && (
+        <AnimatedWaterWaves localFrame={localFrame} durFrames={sceneDurFrames} />
+      )}
+
+      {/* Medidor animado de nivel */}
+      {activeScene?.overlayType === 'level_gauge' && (
+        <LevelGaugeOverlay
+          localFrame={localFrame}
+          durFrames={sceneDurFrames}
+          label={activeScene.gaugeLabel}
+        />
       )}
 
       {/* Viñeta para legibilidad de subtítulos */}
       <AbsoluteFill
         style={{
           background:
-            'linear-gradient(180deg, rgba(9,9,11,0.72) 0%, rgba(9,9,11,0.05) 32%, rgba(9,9,11,0.05) 75%, rgba(9,9,11,0.65) 100%)',
+            'linear-gradient(180deg, rgba(9,9,11,0.75) 0%, rgba(9,9,11,0.04) 30%, rgba(9,9,11,0.04) 76%, rgba(9,9,11,0.65) 100%)',
+          pointerEvents: 'none',
         }}
       />
 
-      {/* Clima / Partículas encima de la ilustración */}
-      {activeScene?.weather === 'rain' && <RainOverlay frame={frame} />}
+      {/* Lluvia intensa + relámpagos */}
+      {activeScene?.weather === 'rain' && <RainAndLightningOverlay frame={frame} />}
 
       {/* Barra superior de progreso */}
       <div
@@ -226,7 +385,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             transform: `translateX(-50%) rotate(-4deg) scale(${0.4 + 0.6 * stampEnter})`,
             opacity: stampEnter,
             border: '6px solid #ef4444',
-            backgroundColor: 'rgba(15, 23, 42, 0.88)',
+            backgroundColor: 'rgba(15, 23, 42, 0.9)',
             color: '#ef4444',
             fontFamily: antonFont,
             fontSize: isVertical ? 64 : 48,
