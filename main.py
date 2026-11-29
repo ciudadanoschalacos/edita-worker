@@ -46,8 +46,7 @@ def run_cmd(cmd: list[str]):
 
 
 async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) -> list[dict]:
-    """Genera audio MP3 con Edge-TTS y devuelve los timestamps exactos palabra por palabra."""
-    communicate = edge_tts.Communicate(text, voice_name, rate="+6%")
+    communicate = edge_tts.Communicate(text, voice_name, rate="+7%")
     words_timing = []
     with open(audio_out, "wb") as f:
         async for chunk in communicate.stream():
@@ -64,7 +63,7 @@ async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) 
     return words_timing
 
 
-def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 4) -> list[dict]:
+def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> list[dict]:
     brolls_out = []
     for item in broll_plan[:limit]:
         query = item.get("query", "technology workspace")
@@ -101,51 +100,57 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 4) -> 
         if v_url:
             brolls_out.append({
                 "start": float(item.get("start", 0)),
-                "duration": float(item.get("duration", 3.2)),
+                "duration": float(item.get("duration", 2.8)),
                 "url": v_url,
             })
     return brolls_out
 
 
 def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> tuple[list[dict], list[dict]]:
-    """Usa GPT-4o-mini para diseñar escenas editoriales estilo agencia (Checklists, Píldoras, Stats, Títulos)."""
-    if len(full_text.strip()) < 10:
+    if len(full_text.strip()) < 10 or not words:
         return [], []
 
     timed_lines = []
-    for i in range(0, len(words), 6):
-        grp = words[i : i + 6]
+    for i in range(0, len(words), 5):
+        grp = words[i : i + 5]
         t0 = grp[0]["start"]
+        t1 = grp[-1]["end"]
         txt = " ".join(w["word"].strip() for w in grp)
-        timed_lines.append(f"[{t0:.1f}s] {txt}")
+        timed_lines.append(f"[{t0:.1f}s - {t1:.1f}s] {txt}")
     timed_transcript = "\n".join(timed_lines)
+    total_dur = max((w["end"] for w in words), default=20.0)
 
-    max_cards = 6 if modalidad == "faceless" else 4
-    max_brolls = 4 if modalidad == "faceless" else 2
-    layout_rule = (
-        '"fullscreen"'
-        if modalidad == "faceless"
-        else '"split" o "fullscreen" (usa "split" para mostrar la escena arriba y la persona abajo, o "fullscreen" para impacto total)'
-    )
-
-    prompt_llm = (
-        f"Eres un director de arte de video y motion graphics en Remotion (modalidad: '{modalidad}'). "
-        f"Analiza esta transcripción con marcas de tiempo en segundos y devuelve un JSON estricto con dos listas:\n\n"
-        f"1. 'cards': máximo {max_cards} escenas gráficas editoriales sincronizadas con lo que se dice en ese segundo exacto. "
-        f"Cada objeto debe tener:\n"
-        f"   - 'start': float (segundo exacto en que empieza la idea)\n"
-        f"   - 'duration': float (entre 2.8 y 3.8 segundos, sin superponerse con la siguiente)\n"
-        f"   - 'type': elige el más adecuado entre:\n"
-        f"       * 'checklist': cuando enumera pasos, requisitos o puntos clave (ej: 'EN 4 PASOS'). Requiere 'items': lista de 3 a 4 textos cortos.\n"
-        f"       * 'pills': cuando menciona 3 categorías, herramientas o conceptos en serie. Requiere 'title' (1-2 palabras en mayúsculas) e 'items': lista de exactamente 3 palabras/frases cortas.\n"
-        f"       * 'stat': cuando dice una cifra, porcentaje, precio o dato numérico real mencionado en el audio. Requiere 'statValue' (ej: '10X', '95%', 'S/ 19') y 'title' (máx 4 palabras).\n"
-        f"       * 'hero_title': para un concepto central potente o gancho. Requiere 'title' (máx 4 palabras en mayúsculas) y 'subtitle' (frase corta cursiva de máx 5 palabras).\n"
-        f"   - 'layout': {layout_rule}\n\n"
-        f"2. 'clips': máximo {max_brolls} momentos para insertar video de apoyo (B-roll) donde NO haya una tarjeta activa. "
-        f"Cada objeto: {{'start': float, 'duration': 3.0, 'query': '2 palabras en inglés para Pixabay'}}.\n\n"
-        f"Regla estricta: NO inventes números ni datos que no estén en el texto.\n"
-        f"Transcripción con tiempos:\n{timed_transcript}"
-    )
+    if modalidad == "faceless":
+        prompt_llm = (
+            f"Eres un director de arte senior especializado en videos Motion Graphics editoriales en Remotion "
+            f"(estilo agencia moderna con tipografía condensada, ventanas macOS, checklists interactivos y comparativas). "
+            f"El video dura {total_dur:.1f} segundos y NO tiene persona en cámara.\n\n"
+            f"REGLA DE ORO: Debes dividir TODO el video en una secuencia continua de entre 7 y 12 escenas visuales "
+            f"consecutivas que cubran desde el segundo 0.0 hasta el {total_dur:.1f}s SIN DEJAR HUECOS VACÍOS. "
+            f"Cada escena debe durar entre 3.0 y 5.5 segundos y empezar justo cuando termina la anterior.\n\n"
+            f"Devuelve un JSON con:\n"
+            f"1. 'clips': [] (lista vacía, NO uses B-roll).\n"
+            f"2. 'cards': lista de escenas consecutivas. Alterna los estilos visuales para que nunca haya dos iguales seguidas:\n"
+            f"   - 'hero_title': titular gigante condensado ('title', máx 4 palabras en MAYÚSCULAS) + frase cursiva ('subtitle', máx 5 palabras).\n"
+            f"   - 'stat': dato numérico gigante ('statValue', ej: '90%', '5 HORAS', '3 MIN') + 'title' (máx 4 palabras).\n"
+            f"   - 'checklist': tarjeta blanca estilo lista de pasos ('title', ej: 'EN 4 PASOS') + 'items' (lista de 3 o 4 pasos cortos).\n"
+            f"   - 'pills': título en mayúsculas ('title', 1-2 palabras) + 'items' (lista de exactamente 3 pilares/herramientas cortas).\n"
+            f"   - 'comparison': contraste Antes vs Después ('title': encabezado corto, 'items': lista de exactamente 2 textos: [0]='Antes: ...', [1]='Ahora: ...').\n"
+            f"   - 'window_ui': ventana de software estilo macOS ('title': nombre de la vista/herramienta, 'subtitle': acción clave, 'items': lista de 2 o 3 etiquetas/opciones).\n"
+            f"Cada objeto en 'cards' requiere: 'start' (float), 'duration' (float), 'type', 'layout': 'fullscreen', 'title', 'subtitle', 'statValue', 'items'.\n"
+            f"Copia las cifras exactas del audio sin inventar datos.\n\n"
+            f"Transcripción con tiempos:\n{timed_transcript}"
+        )
+    else:
+        prompt_llm = (
+            f"Eres un director de motion graphics en Remotion para videos Talking Head. "
+            f"Analiza esta transcripción con tiempos y devuelve un JSON con:\n"
+            f"1. 'cards': máximo 4 escenas editoriales en momentos clave (separadas por al menos 4 segundos). "
+            f"Tipos: 'checklist', 'pills', 'stat', 'hero_title', 'comparison', 'window_ui'. "
+            f"Incluye 'start', 'duration' (3.2 a 4.5s), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items'.\n"
+            f"2. 'clips': máximo 2 momentos sin tarjeta para ventana flotante B-roll: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
+            f"Transcripción:\n{timed_transcript}"
+        )
 
     chat = openai_client.chat.completions.create(
         model="gpt-4o-mini",
@@ -153,7 +158,31 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         messages=[{"role": "user", "content": prompt_llm}],
     )
     parsed = json.loads(chat.choices[0].message.content)
-    return parsed.get("cards", [])[:max_cards], parsed.get("clips", [])[:max_brolls]
+    raw_cards = sorted(parsed.get("cards", []), key=lambda x: float(x.get("start", 0)))
+
+    # En faceless, encadenar todas las escenas sin dejar espacios vacíos
+    if modalidad == "faceless" and raw_cards:
+        chained_cards = []
+        cursor = 0.0
+        for idx, c in enumerate(raw_cards):
+            if cursor >= total_dur - 0.5:
+                break
+            next_start = (
+                float(raw_cards[idx + 1].get("start", total_dur))
+                if idx + 1 < len(raw_cards)
+                else total_dur + 0.6
+            )
+            dur = max(2.6, next_start - cursor)
+            if idx == len(raw_cards) - 1:
+                dur = max(2.6, (total_dur + 0.6) - cursor)
+            c["start"] = round(cursor, 2)
+            c["duration"] = round(dur, 2)
+            c["layout"] = "fullscreen"
+            chained_cards.append(c)
+            cursor += dur
+        return chained_cards, []
+
+    return raw_cards[:4], parsed.get("clips", [])[:2]
 
 
 def process_video_job(codigo: str):
@@ -166,22 +195,20 @@ def process_video_job(codigo: str):
             return
 
         modalidad = (pedido.get("modalidad") or "talking_head").lower()
+        tipo_texto = (pedido.get("tipo_texto") or "").lower()
         formato = pedido.get("formato") or "9:16"
         ruta_orig = pedido.get("ruta_video_original")
         guion_texto = (pedido.get("guion_texto") or "").strip()
         voz_ia = (pedido.get("voz_ia") or "femenina").lower()
         target_w, target_h = (1080, 1920) if formato == "9:16" else (1920, 1080)
 
-        print(f"[{codigo}] 2. Pedido: modalidad={modalidad}, formato={formato}", flush=True)
+        print(f"[{codigo}] 2. Pedido: modalidad={modalidad}, tipo_texto={tipo_texto}, formato={formato}", flush=True)
 
         with tempfile.TemporaryDirectory() as tmp:
             words = []
             full_text = ""
             media_public_url = ""
 
-            # =====================================================================
-            # FLUJO A: TALKING HEAD (Persona hablando a cámara)
-            # =====================================================================
             if modalidad == "talking_head":
                 raw_path = os.path.join(tmp, "raw.mp4")
                 cut_path = os.path.join(tmp, "cut.mp4")
@@ -196,14 +223,12 @@ def process_video_job(codigo: str):
                 file_bytes = supabase.storage.from_("videos-crudos").download(actual_path)
                 with open(raw_path, "wb") as f:
                     f.write(file_bytes)
-                print(f"[{codigo}] 3. Video crudo descargado ({len(file_bytes)} bytes)", flush=True)
 
                 vf_main = f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},fps=30,format=yuv420p"
                 af_studio = "aresample=async=1:first_pts=0,highpass=f=80,lowpass=f=13000,loudnorm=I=-16:TP=-1.5:LRA=11"
                 run_cmd([
                     "ffmpeg", "-y", "-threads", "2", "-i", raw_path,
-                    "-vf", vf_main,
-                    "-af", af_studio,
+                    "-vf", vf_main, "-af", af_studio,
                     "-vsync", "cfr", "-r", "30",
                     "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22", "-threads", "2",
                     "-c:a", "aac", "-b:a", "128k",
@@ -222,13 +247,11 @@ def process_video_job(codigo: str):
 
                 words = getattr(transcription, "words", []) or []
                 full_text = getattr(transcription, "text", "")
-                print(f"[{codigo}] 4. Transcripción lista ({len(words)} palabras)", flush=True)
 
                 if len(words) > 2:
                     speech_segments = []
                     seg_start = max(0.0, float(words[0]["start"]) - 0.15)
                     seg_end = float(words[0]["end"]) + 0.15
-
                     for w in words[1:]:
                         w_s = float(w["start"])
                         w_e = float(w["end"])
@@ -240,15 +263,13 @@ def process_video_job(codigo: str):
 
                     if len(speech_segments) > 1 or speech_segments[0][0] > 0.4:
                         trimmed_cut = os.path.join(tmp, "cut_nosilence.mp4")
-                        filter_parts = []
-                        concat_inputs = []
+                        filter_parts, concat_inputs = [], []
                         for idx_s, (s_t, e_t) in enumerate(speech_segments):
                             filter_parts.append(
                                 f"[0:v]trim=start={s_t:.3f}:end={e_t:.3f},setpts=PTS-STARTPTS[v{idx_s}];"
                                 f"[0:a]atrim=start={s_t:.3f}:end={e_t:.3f},asetpts=PTS-STARTPTS[a{idx_s}];"
                             )
                             concat_inputs.append(f"[v{idx_s}][a{idx_s}]")
-
                         filter_complex = "".join(filter_parts) + "".join(concat_inputs) + f"concat=n={len(speech_segments)}:v=1:a=1[outv][outa]"
                         run_cmd([
                             "ffmpeg", "-y", "-threads", "2", "-i", cut_path,
@@ -279,36 +300,38 @@ def process_video_job(codigo: str):
                 base_storage_path = f"{codigo}/base_cut.mp4"
                 with open(cut_path, "rb") as bf:
                     supabase.storage.from_("videos-editados").upload(
-                        base_storage_path,
-                        bf.read(),
-                        {"content-type": "video/mp4", "upsert": "true"},
+                        base_storage_path, bf.read(), {"content-type": "video/mp4", "upsert": "true"}
                     )
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(base_storage_path)
 
                 try:
                     supabase.storage.from_("videos-crudos").remove([actual_path])
-                    print(f"[{codigo}] Video crudo liberado de Storage", flush=True)
                 except Exception:
                     pass
 
-            # =====================================================================
-            # FLUJO B: FACELESS (Desde idea o guion -> Voz en Off + Remotion)
-            # =====================================================================
             else:
                 if not guion_texto:
                     raise ValueError("El pedido faceless no tiene guion_texto")
 
-                if len(guion_texto.split()) < 35:
-                    print(f"[{codigo}] Expandiendo idea corta a guion narrativo...", flush=True)
+                # Si el cliente eligió 'idea' (o escribió muy pocas palabras), redactar un guion profesional nuevo
+                should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
+                if should_expand:
+                    print(f"[{codigo}] Redactando guion viral a partir de la idea del cliente...", flush=True)
                     script_chat = openai_client.chat.completions.create(
                         model="gpt-4o-mini",
                         messages=[{
                             "role": "user",
                             "content": (
-                                f"Escribe un guion dinámico en español de entre 90 y 140 palabras (unos 45-60 segundos) "
-                                f"para un video vertical con voz en off sobre esta idea: '{guion_texto}'. "
-                                f"Usa frases cortas, gancho potente al inicio, puntos claros y cierre directo. "
-                                f"Devuelve SOLO el texto narrado limpio, sin acotaciones entre corchetes ni títulos."
+                                f"Eres un guionista experto en Reels y TikToks educativos/virales. "
+                                f"Toma esta idea o borrador del cliente y redacta un guion listo para narrar en español "
+                                f"de entre 105 y 145 palabras (~45 a 55 segundos):\n"
+                                f"Idea del cliente: '{guion_texto}'\n\n"
+                                f"Estructura obligatoria:\n"
+                                f"1. Gancho de impacto en los primeros 3 segundos con un dato o pregunta fuerte.\n"
+                                f"2. Desarrollo estructurado en pasos numerados o 3 pilares claros.\n"
+                                f"3. Comparativa rápida del antes vs después.\n"
+                                f"4. Llamado a la acción directo al final.\n"
+                                f"Devuelve ÚNICAMENTE el texto limpio para ser leído por el locutor (sin acotaciones, ni emojis, ni títulos)."
                             )
                         }],
                     )
@@ -320,9 +343,7 @@ def process_video_job(codigo: str):
                 tts_norm_path = os.path.join(tmp, "voice_studio.mp3")
                 voice_id = "es-MX-JorgeNeural" if "masc" in voz_ia else "es-PE-CamilaNeural"
 
-                print(f"[{codigo}] Generando voz en off con {voice_id}...", flush=True)
                 words = asyncio.run(synthesize_tts_with_words(full_text, voice_id, tts_raw_path))
-
                 if not words:
                     with open(tts_raw_path, "rb") as af:
                         tr = groq_client.audio.transcriptions.create(
@@ -344,21 +365,15 @@ def process_video_job(codigo: str):
                 voice_storage_path = f"{codigo}/voice_track.mp3"
                 with open(tts_norm_path, "rb") as vf:
                     supabase.storage.from_("videos-editados").upload(
-                        voice_storage_path,
-                        vf.read(),
-                        {"content-type": "audio/mpeg", "upsert": "true"},
+                        voice_storage_path, vf.read(), {"content-type": "audio/mpeg", "upsert": "true"}
                     )
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
-                print(f"[{codigo}] Voz en off lista ({len(words)} palabras): {media_public_url}", flush=True)
 
-            # =====================================================================
-            # PLANIFICACIÓN DE ESCENAS EDITORIALES + DISPARO A REMOTION
-            # =====================================================================
             cards_plan, broll_plan = plan_editorial_scenes(full_text, words, modalidad)
-            brolls_for_remotion = fetch_pixabay_urls(
-                broll_plan,
-                formato,
-                limit=4 if modalidad == "faceless" else 2,
+            brolls_for_remotion = (
+                fetch_pixabay_urls(broll_plan, formato, limit=2)
+                if modalidad == "talking_head"
+                else []
             )
 
             max_sec = max((w["end"] for w in words), default=15.0)
@@ -390,7 +405,7 @@ def process_video_job(codigo: str):
                 },
                 timeout=15,
             )
-            print(f"[{codigo}] GitHub Actions Remotion disparado: status={gh_res.status_code}", flush=True)
+            print(f"[{codigo}] GitHub Actions Remotion disparado: status={gh_res.status_code}, cards={len(cards_plan)}", flush=True)
 
     except Exception as e:
         print(f"[{codigo}] ERROR FATAL: {e}", flush=True)
