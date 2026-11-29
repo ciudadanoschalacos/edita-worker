@@ -282,13 +282,20 @@ def process_video_job(codigo: str):
                 cut_path = os.path.join(tmp, "cut.mp4")
                 audio_path = os.path.join(tmp, "audio.mp3")
 
-                actual_path = ruta_orig
-                if not actual_path or actual_path == "pendiente":
+actual_path = ruta_orig
+                try:
+                    if not actual_path or actual_path == "pendiente":
+                        raise FileNotFoundError("Ruta pendiente")
+                    file_bytes = supabase.storage.from_("videos-crudos").download(actual_path)
+                except Exception:
                     files_in_folder = supabase.storage.from_("videos-crudos").list(codigo)
-                    if files_in_folder:
-                        actual_path = f"{codigo}/{files_in_folder[0]['name']}"
-
-                file_bytes = supabase.storage.from_("videos-crudos").download(actual_path)
+                    video_files = [f for f in (files_in_folder or []) if f.get("name") and not f["name"].startswith(".")]
+                    if not video_files:
+                        raise FileNotFoundError(f"No hay archivos de video en videos-crudos/{codigo}/")
+                    actual_path = f"{codigo}/{video_files[0]['name']}"
+                    print(f"[{codigo}] Usando archivo encontrado en bucket: {actual_path}", flush=True)
+                    file_bytes = supabase.storage.from_("videos-crudos").download(actual_path)
+                    
                 with open(raw_path, "wb") as f:
                     f.write(file_bytes)
 
