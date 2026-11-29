@@ -236,9 +236,9 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             synced_cards.append(c)
         return synced_cards, []
 
-    clean_th_cards = []
+   clean_th_cards = []
     last_end = 0.0
-    for idx, c in enumerate(raw_cards[:4]):
+    for idx, c in enumerate(raw_cards[:3]):
         s_t = max(float(c.get("start", 1.0)), last_end + 0.4)
         e_t = max(float(c.get("end", s_t + 3.8)), s_t + 3.2)
         dur = round(min(6.0, e_t - s_t), 2)
@@ -249,7 +249,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             c["theme"] = "tech"
         c["start"] = round(s_t, 2)
         c["duration"] = dur
-        c["layout"] = c.get("layout") or ("split" if idx % 2 == 0 else "floating")
+        c["layout"] = "split"
         clean_th_cards.append(c)
 
     return clean_th_cards, parsed.get("clips", [])[:2]
