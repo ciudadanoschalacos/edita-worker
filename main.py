@@ -140,26 +140,36 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         for i, s in enumerate(sentences)
     )
 
+    scene_catalog = (
+        "Tipos visuales disponibles (no repitas el mismo tipo dos veces seguidas):\n"
+        "1. 'coin_badge': cuando mencione dinero, precios, centavos, soles o rentabilidad ('statValue': 'S/ 24' o '30¢', 'title': máx 3 palabras).\n"
+        "2. 'clock_timer': cuando hable de velocidad, minutos, horas, demora o rapidez ('statValue': '3 MIN' o '24/7', 'title': máx 3 palabras).\n"
+        "3. 'waveform_timeline': cuando hable de voz, audio, sincronización, edición o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave de esa frase).\n"
+        "4. 'typewriter_box': cuando hable de escribir una idea, prompt, comando o guion ('title': 'PROMPT / IDEA', 'subtitle': frase corta de max 4 palabras que se escribirá letra a letra).\n"
+        "5. 'deliverables_stack': cuando enumere beneficios, resultados o entregables clave ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
+        "6. 'donut': cuando mencione un porcentaje exacto ('numericPercent': int 1-100, 'statValue': '88%', 'title': máx 4 palabras).\n"
+        "7. 'bars': cuando compare crecimiento o multiplicación ('title', 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
+        "8. 'checklist': cuando enumere pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
+        "9. 'pills': cuando mencione 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
+        "10. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
+        "11. 'window_ui': software, plataforma o automatización ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
+        "12. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+    )
+
     if modalidad == "faceless":
         prompt_llm = (
             f"Eres un director de arte senior en Remotion. El audio dura {total_dur:.1f}s y tiene {len(sentences)} frases exactas:\n"
             f"{sentences_text}\n\n"
+            f"{scene_catalog}\n"
             f"TAREA: Crea UNA escena visual en 'cards' por cada Frase para cubrir TODO el video sin huecos vacíos.\n"
             f"Devuelve un JSON con:\n"
             f"1. 'clips': []\n"
-            f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando estilos visuales y alternando 'surface': 'dark' y 'light'):\n"
+            f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando 'surface': 'dark' y 'light' para contraste visual):\n"
             f"   - 'start': float (inicio exacto de esa frase)\n"
             f"   - 'end': float (fin exacto de esa frase)\n"
-            f"   - 'theme': elige según el tono de la frase: 'urgent' (errores/pérdidas), 'growth' (ventas/dinero/éxito), 'tech' (IA/software/automatización), 'creative' (marca/diseño).\n"
-            f"   - 'surface': alterna 'dark' y 'light' (usa 'light' en checklists, ventanas macOS o gráficos de barras para dar contraste editorial).\n"
-            f"   - 'type': elige el más expresivo:\n"
-            f"       * 'donut': cuando menciona un porcentaje (ej. 85%, 90%). Requiere 'numericPercent' (int 1-100), 'statValue' ('85%'), 'title' (máx 4 palabras).\n"
-            f"       * 'bars': cuando habla de crecimiento, ahorro de tiempo o multiplicación ('title', 'items': ['Antes: 5h', 'Con IA: 3m'], 'statValue': '10X').\n"
-            f"       * 'checklist': cuando enumera pasos o acciones ('title': 'EN 3 PASOS', 'items': lista de 3 a 4 pasos cortos).\n"
-            f"       * 'pills': cuando menciona 3 pilares o herramientas ('title': '3 CLAVES', 'items': lista de 3 palabras cortas).\n"
-            f"       * 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
-            f"       * 'window_ui': ventana de software estilo macOS ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
-            f"       * 'hero_title': ganchos o cierres ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+            f"   - 'theme': 'urgent' | 'growth' | 'tech' | 'creative'\n"
+            f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
+            f"   - 'type': uno de los 12 tipos del catálogo\n"
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
         )
@@ -167,10 +177,10 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         prompt_llm = (
             f"Eres un director de motion graphics en Remotion para videos Talking Head.\n"
             f"Frases con tiempos:\n{sentences_text}\n\n"
+            f"{scene_catalog}\n"
             f"Devuelve un JSON con:\n"
             f"1. 'cards': máximo 4 escenas editoriales en los momentos clave, usando el 'start' y 'end' de la frase (3.2s a 6.0s, sin superponerse). "
-            f"Tipos: 'donut', 'bars', 'checklist', 'pills', 'comparison', 'window_ui', 'hero_title'. "
-            f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'urgent'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'numericPercent', 'items'.\n"
+            f"Incluye 'start', 'end', 'theme', 'surface', 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'numericPercent', 'items'.\n"
             f"2. 'clips': máximo 2 momentos sin tarjeta para ventana flotante B-roll: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
         )
 
@@ -196,8 +206,6 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             c["start"] = round(s_t, 2)
             c["duration"] = dur
             c["layout"] = "fullscreen"
-            if "surface" not in c:
-                c["surface"] = "light" if idx % 2 == 1 else "dark"
             synced_cards.append(c)
         return synced_cards, []
 
