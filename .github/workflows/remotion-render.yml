@@ -42,16 +42,16 @@ jobs:
 
           sr = 44100
 
-          # 1. WHOOSH de aire sedoso (sin golpe grave artificial, 0.24s)
+          # 1. WHOOSH de aire sedoso (0.28s)
           whoosh = []
-          b0 = b1 = b2 = 0.0
-          for i in range(int(sr * 0.24)):
-              t = i / (sr * 0.24)
-              env = (math.sin(math.pi * t) ** 2.2)
+          b0 = b1 = 0.0
+          for i in range(int(sr * 0.28)):
+              t = i / (sr * 0.28)
+              env = (math.sin(math.pi * t) ** 2.0)
               white = random.uniform(-1, 1)
-              b0 = 0.96 * b0 + white * 0.04
-              b1 = 0.90 * b1 + b0 * 0.10
-              whoosh.append(b1 * env * 1.4)
+              b0 = 0.94 * b0 + white * 0.06
+              b1 = 0.88 * b1 + b0 * 0.12
+              whoosh.append(b1 * env * 1.5)
           save_wav("public/sfx/whoosh.wav", whoosh)
 
           # 2. POP orgánico tipo burbuja suave (0.08s)
@@ -84,6 +84,34 @@ jobs:
               val = sum(math.sin(2 * math.pi * f * t + idx) for idx, f in enumerate(freqs)) / len(freqs)
               amb.append(val * lfo * 0.32)
           save_wav("public/sfx/ambient.wav", amb)
+
+          # 5. STAMP HIT (golpe grave sincronizado con el sello rojo, 0.45s)
+          stamp = []
+          for i in range(int(sr * 0.45)):
+              t = i / sr
+              env = math.exp(-t * 11.0)
+              freq = 135.0 * math.exp(-t * 6.0) + 42.0
+              hit = math.sin(2 * math.pi * freq * t) + 0.35 * math.sin(2 * math.pi * 240 * t) * math.exp(-t * 35)
+              stamp.append(hit * env * 0.85)
+          save_wav("public/sfx/stamp_hit.wav", stamp)
+
+          # 6. RAIN LOOP (lluvia continua para escenas con tormenta, 4.0s)
+          rain = []
+          lp = 0.0
+          for i in range(int(sr * 4.0)):
+              n = random.uniform(-1, 1)
+              lp = 0.78 * lp + 0.22 * n
+              rain.append(lp * 0.38)
+          save_wav("public/sfx/rain_loop.wav", rain)
+
+          # 7. POP GAUGE (alerta ascendente al subir el medidor de nivel, 0.22s)
+          pop_gauge = []
+          for i in range(int(sr * 0.22)):
+              t = i / (sr * 0.22)
+              env = math.sin(math.pi * t)
+              freq = 440 + 380 * t
+              pop_gauge.append(math.sin(2 * math.pi * freq * (i / sr)) * env * 0.55)
+          save_wav("public/sfx/pop_gauge.wav", pop_gauge)
           '
 
       - name: Renderizar y subir video a Supabase
