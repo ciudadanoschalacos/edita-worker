@@ -1,8 +1,10 @@
 import os
 import re
 import json
+import time
 import base64
 import asyncio
+import threading
 import subprocess
 import tempfile
 import traceback
@@ -35,6 +37,23 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_SECRET_KEY) if SUPABASE_
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 openai_client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
+storage_lock = threading.Lock()
+
+
+def upload_to_supabase_safe(bucket: str, path: str, data: bytes, content_type: str) -> str:
+    for attempt in range(3):
+        try:
+            with storage_lock:
+                supabase.storage.from_(bucket).upload(
+                    path, data, {"content-type": content_type, "upsert": "true"}
+                )
+                return supabase.storage.from_(bucket).get_public_url(path)
+        except Exception as err:
+            if attempt == 2:
+                raise
+            print(f"Reintentando subida a {path} ({attempt+1}/3): {err}", flush=True)
+            time.sleep(1.2 * (attempt + 1))
+    return ""
 
 class ProcessRequest(BaseModel):
     codigo: str
@@ -169,11 +188,7 @@ def _render_layered_pair(codigo: str, idx: int, sc: dict, img_size: str) -> tupl
         quality="low",
     )
     bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
-    bg_path = f"{codigo}/story_bg_{idx}.png"
-    supabase.storage.from_("videos-editados").upload(
-        bg_path, bg_bytes, {"content-type": "image/png", "upsert": "true"}
-    )
-    bg_url = supabase.storage.from_("videos-editados").get_public_url(bg_path)
+    bg_url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
 
     hero_url = ""
     hero_prompt_raw = (sc.get("heroPrompt") or "").strip()
@@ -191,11 +206,7 @@ def _render_layered_pair(codigo: str, idx: int, sc: dict, img_size: str) -> tupl
             output_format="png",
         )
         hero_bytes = base64.b64decode(hero_res.data[0].b64_json)
-        hero_path = f"{codigo}/story_hero_{idx}.png"
-        supabase.storage.from_("videos-editados").upload(
-            hero_path, hero_bytes, {"content-type": "image/png", "upsert": "true"}
-        )
-        hero_url = supabase.storage.from_("videos-editados").get_public_url(hero_path)
+        hero_url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_hero_{idx}.png", hero_bytes, "image/png")
 
     return bg_url, hero_url
 
@@ -263,7 +274,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) 
     raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:len(sentences)]
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [
             pool.submit(_render_layered_pair, codigo, idx, sc, img_size)
             for idx, sc in enumerate(raw_scenes)
