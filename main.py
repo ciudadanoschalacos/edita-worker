@@ -65,7 +65,6 @@ async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) 
 
 
 def group_words_into_sentences(words: list[dict]) -> list[dict]:
-    """Agrupa las palabras en frases/oraciones reales para que cada escena dure exactamente lo que dura la frase."""
     if not words:
         return []
     sentences = []
@@ -143,34 +142,36 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
 
     if modalidad == "faceless":
         prompt_llm = (
-            f"Eres un director de Motion Graphics en Remotion. El audio dura {total_dur:.1f}s y está dividido en {len(sentences)} frases exactas:\n"
+            f"Eres un director de arte senior en Remotion. El audio dura {total_dur:.1f}s y tiene {len(sentences)} frases exactas:\n"
             f"{sentences_text}\n\n"
-            f"TAREA: Crea exactamente UNA escena visual en 'cards' por cada Frase (o combinando 2 frases muy cortas si juntas duran < 6s), "
-            f"de modo que cada gráfico aparezca en el segundo exacto en que empieza la frase y permanezca en pantalla durante TODA esa frase.\n\n"
+            f"TAREA: Crea UNA escena visual en 'cards' por cada Frase para cubrir TODO el video sin huecos vacíos.\n"
             f"Devuelve un JSON con:\n"
             f"1. 'clips': []\n"
-            f"2. 'cards': lista de {len(sentences)} escenas (una por cada frase, alternando tipos para máxima variedad visual):\n"
-            f"   - 'start': float (exactamente el segundo de inicio de esa frase)\n"
-            f"   - 'end': float (exactamente el segundo de fin de esa frase)\n"
-            f"   - 'type': elige el más representativo de lo que dice esa frase:\n"
-            f"       * 'stat': si la frase menciona una cifra, porcentaje, horas o minutos (ej: 'statValue': '90%', 'title': 'PIERDEN 5H/SEMANA').\n"
-            f"       * 'checklist': si enumera pasos o acciones (ej: 'title': 'EN 4 PASOS', 'items': ['Escribe tu idea', 'Genera voz IA', 'Subtítulos dinámicos', 'Exporta vertical']).\n"
-            f"       * 'pills': si menciona 2 o 3 conceptos/herramientas clave (ej: 'title': '3 PILARES', 'items': ['IA GENERATIVA', 'DISEÑO LIMPIO', 'RITMO RÁPIDO']).\n"
-            f"       * 'comparison': si contrasta un problema vs solución ('title': 'EL CAMBIO', 'items': ['Antes: Horas editando a mano', 'Ahora: Video listo en 3 min']).\n"
-            f"       * 'window_ui': si habla de software, automatización o configuración ('title': 'edita.red Studio', 'subtitle': 'Automatización completa', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
-            f"       * 'hero_title': para ganchos o llamados a la acción finales ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+            f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando estilos visuales y alternando 'surface': 'dark' y 'light'):\n"
+            f"   - 'start': float (inicio exacto de esa frase)\n"
+            f"   - 'end': float (fin exacto de esa frase)\n"
+            f"   - 'theme': elige según el tono de la frase: 'urgent' (errores/pérdidas), 'growth' (ventas/dinero/éxito), 'tech' (IA/software/automatización), 'creative' (marca/diseño).\n"
+            f"   - 'surface': alterna 'dark' y 'light' (usa 'light' en checklists, ventanas macOS o gráficos de barras para dar contraste editorial).\n"
+            f"   - 'type': elige el más expresivo:\n"
+            f"       * 'donut': cuando menciona un porcentaje (ej. 85%, 90%). Requiere 'numericPercent' (int 1-100), 'statValue' ('85%'), 'title' (máx 4 palabras).\n"
+            f"       * 'bars': cuando habla de crecimiento, ahorro de tiempo o multiplicación ('title', 'items': ['Antes: 5h', 'Con IA: 3m'], 'statValue': '10X').\n"
+            f"       * 'checklist': cuando enumera pasos o acciones ('title': 'EN 3 PASOS', 'items': lista de 3 a 4 pasos cortos).\n"
+            f"       * 'pills': cuando menciona 3 pilares o herramientas ('title': '3 CLAVES', 'items': lista de 3 palabras cortas).\n"
+            f"       * 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
+            f"       * 'window_ui': ventana de software estilo macOS ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
+            f"       * 'hero_title': ganchos o cierres ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
             f"   - 'layout': 'fullscreen'\n"
-            f"   - 'title', 'subtitle', 'statValue', 'items'\n"
+            f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
         )
     else:
         prompt_llm = (
-            f"Eres un director de motion graphics en Remotion para videos Talking Head. "
-            f"Analiza estas frases con tiempos exactos:\n{sentences_text}\n\n"
+            f"Eres un director de motion graphics en Remotion para videos Talking Head.\n"
+            f"Frases con tiempos:\n{sentences_text}\n\n"
             f"Devuelve un JSON con:\n"
-            f"1. 'cards': máximo 4 escenas editoriales en los momentos más importantes, usando el 'start' y 'end' exactos de la frase correspondiente "
-            f"(duración mínima 3.2s, máxima 6.0s, sin superponerse). Tipos: 'checklist', 'pills', 'stat', 'hero_title', 'comparison', 'window_ui'. "
-            f"Incluye 'start', 'end', 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items'.\n"
-            f"2. 'clips': máximo 2 momentos donde NO haya tarjeta para mostrar B-roll en ventana flotante: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
+            f"1. 'cards': máximo 4 escenas editoriales en los momentos clave, usando el 'start' y 'end' de la frase (3.2s a 6.0s, sin superponerse). "
+            f"Tipos: 'donut', 'bars', 'checklist', 'pills', 'comparison', 'window_ui', 'hero_title'. "
+            f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'urgent'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'numericPercent', 'items'.\n"
+            f"2. 'clips': máximo 2 momentos sin tarjeta para ventana flotante B-roll: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
         )
 
     chat = openai_client.chat.completions.create(
@@ -195,12 +196,14 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             c["start"] = round(s_t, 2)
             c["duration"] = dur
             c["layout"] = "fullscreen"
+            if "surface" not in c:
+                c["surface"] = "light" if idx % 2 == 1 else "dark"
             synced_cards.append(c)
         return synced_cards, []
 
     clean_th_cards = []
     last_end = 0.0
-    for c in raw_cards[:4]:
+    for idx, c in enumerate(raw_cards[:4]):
         s_t = max(float(c.get("start", 1.0)), last_end + 0.4)
         e_t = max(float(c.get("end", s_t + 3.8)), s_t + 3.2)
         dur = round(min(6.0, e_t - s_t), 2)
@@ -209,7 +212,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         last_end = s_t + dur
         c["start"] = round(s_t, 2)
         c["duration"] = dur
-        c["layout"] = "split"
+        c["layout"] = c.get("layout") or ("split" if idx % 2 == 0 else "floating")
         clean_th_cards.append(c)
 
     return clean_th_cards, parsed.get("clips", [])[:2]
