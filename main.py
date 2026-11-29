@@ -154,31 +154,37 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
     return supabase.storage.from_("videos-editados").get_public_url(storage_path)
 
 
-def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: str) -> list[dict]:
+def generate_story_svg_scenes(words: list[dict], formato: str) -> list[dict]:
     sentences = group_words_into_sentences(words)
     total_dur = max((w["end"] for w in words), default=25.0)
     sentences_text = "\n".join(
         f"Escena {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
         for i, s in enumerate(sentences[:7])
     )
+    vb = "0 0 1080 1920" if formato == "9:16" else "0 0 1920 1080"
 
     prompt_story = (
-        f"Eres un director de arte de documentales animados narrativos estilo Kurzgesagt.\n"
-        f"Divide esta narracion en maximo 7 escenas visuales:\n{sentences_text}\n\n"
-        f"REGLAS VISUALES OBLIGATORIAS PARA 'imagePrompt':\n"
-        f"1. Describe UNA SOLA escena narrativa concreta y figurativa (ej: una calle de ciudad con casas de colores pastel y autos, un mapa costero visto desde arriba, un balde vertiendo agua sobre una bandeja metalica, un hospital rodeado de agua, o un terreno vacio con maquinaria detenida).\n"
-        f"2. PROHIBIDO dibujar graficos estadisticos, barras, tortas (pie charts), lineas de tendencia, flechas o iconos flotantes.\n"
-        f"3. Termina SIEMPRE el 'imagePrompt' con exactamente esta frase en ingles: "
-        f"', single cohesive narrative scene, bright cheerful flat 2D vector art style, daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers'\n\n"
+        f"Eres un director de arte e ilustrador vectorial experto en Motion Graphics 2D/2.5D estilo Kurzgesagt / Infografía animada.\n"
+        f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
+        f"Para cada escena debes programar un código SVG completo (`viewBox='{vb}'`) con diseño alegre, luminoso (cielo #56A8F5 o mesa cálida #D49B54 según la escena), "
+        f"colores pastel vibrantes (casitas/objetos en #F472B6, #60A5FA, #FBBF24, #34D399, #A78BFA), sombras proyectadas suaves y perspectiva isométrica o plana limpia.\n"
+        f"REGLAS ESTRICTAS DEL SVG:\n"
+        f"1. NO incluyas etiquetas <text> ni letras ni números dentro del SVG.\n"
+        f"2. Organiza SIEMPRE el contenido dentro de estos 4 grupos <g> con sus IDs exactos para que Remotion los anime por separado:\n"
+        f"   - `<g id='layer-bg'>`: cielo, sol, fondo o superficie base.\n"
+        f"   - `<g id='layer-midground'>`: escenario principal (ej. bandeja isométrica con casitas, suelo de ciudad, mapa costero, hospital o terreno).\n"
+        f"   - `<g id='layer-hero'>`: objeto protagonista que se mueve o inclina (ej. balde rojo inclinado, nube grande, reloj, grúa o vehículo).\n"
+        f"   - `<g id='layer-fx'>`: detalles dinámicos (ej. chorro de agua, ondas concéntricas, rayos o reflejos).\n"
+        f"3. Usa formas geométricas ricas y detalladas (polígonos isométricos, ventanas, techos, árboles con copas redondeadas, elipses con degradados). Evita dibujos simples de 2 líneas.\n\n"
         f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
         f"- 'start': float\n"
         f"- 'end': float\n"
-        f"- 'imagePrompt': string en INGLES cumpliendo las 3 reglas anteriores\n"
+        f"- 'svgCode': string con el `<svg viewBox='{vb}' xmlns='http://www.w3.org/2000/svg'>...</svg>` completo y válido\n"
+        f"- 'heroMotion': 'tilt_pour' (inclinar como balde vertiendo) | 'float' (flotar suavemente) | 'slide_in' (entrar desde un lado) | 'pulse' (latir/alertar)\n"
         f"- 'weather': 'rain' (si habla de lluvia o tormenta) o 'none'\n"
-        f"- 'overlayType': 'level_gauge' (si habla de altura, nivel o profundidad), 'flood_waves' (si habla de agua acumulandose o inundacion) o 'none'\n"
-        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en espanol (ej. 'HASTA LOS HOMBROS') o ''\n"
-        f"- 'stampText': opcional, sello corto en ESPANOL MAYUSCULAS (max 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
-        f"- 'cameraMotion': 'zoom_in' | 'zoom_out' | 'pan_right'\n"
+        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de inundación) o 'none'\n"
+        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS') o ''\n"
+        f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
     )
 
     chat = openai_client.chat.completions.create(
@@ -187,7 +193,6 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         messages=[{"role": "user", "content": prompt_story}],
     )
     raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:7]
-    img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
     final_scenes = []
     for idx, sc in enumerate(raw_scenes):
@@ -195,32 +200,24 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         next_s = float(raw_scenes[idx + 1].get("start", total_dur + 0.6)) if idx + 1 < len(raw_scenes) else total_dur + 0.7
         dur = round(max(2.5, next_s - s_t), 2)
 
-        img_res = openai_client.images.generate(
-            model="gpt-image-1-mini",
-            prompt=sc.get(
-                "imagePrompt",
-                "A cheerful street with colorful pastel houses and trees, single cohesive narrative scene, bright cheerful flat 2D vector art style, daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers",
-            ),
-            size=img_size,
-            quality="low",
-        )
-        b64_data = img_res.data[0].b64_json
-        img_bytes = base64.b64decode(b64_data)
-        storage_path = f"{codigo}/story_scene_{idx}.png"
-        supabase.storage.from_("videos-editados").upload(
-            storage_path, img_bytes, {"content-type": "image/png", "upsert": "true"}
-        )
-        public_img_url = supabase.storage.from_("videos-editados").get_public_url(storage_path)
+        svg_code = (sc.get("svgCode") or "").strip()
+        if "<svg" not in svg_code:
+            svg_code = (
+                f'<svg viewBox="{vb}" xmlns="http://www.w3.org/2000/svg">'
+                f'<g id="layer-bg"><rect width="100%" height="100%" fill="#56A8F5"/><circle cx="880" cy="240" r="95" fill="#FDE047"/></g>'
+                f'<g id="layer-midground"><rect x="0" y="1100" width="1080" height="820" fill="#D99B52"/><rect x="180" y="920" width="220" height="220" fill="#F472B6"/><rect x="460" y="880" width="240" height="260" fill="#60A5FA"/></g>'
+                f'<g id="layer-hero"></g><g id="layer-fx"></g></svg>'
+            )
 
         final_scenes.append({
             "start": round(s_t, 2),
             "duration": dur,
-            "imageUrl": public_img_url,
+            "svgCode": svg_code,
+            "heroMotion": sc.get("heroMotion", "float"),
             "weather": sc.get("weather", "none"),
             "overlayType": sc.get("overlayType", "none"),
             "gaugeLabel": sc.get("gaugeLabel", ""),
             "stampText": sc.get("stampText", ""),
-            "cameraMotion": sc.get("cameraMotion", "zoom_in"),
         })
     return final_scenes
 
@@ -270,7 +267,7 @@ def plan_editorial_scenes(
             f"   - 'start': float (inicio exacto de esa frase)\n"
             f"   - 'end': float (fin exacto de esa frase)\n"
             f"   - 'theme': SOLO uno de estos 4 valores exactos: 'urgent' | 'growth' | 'tech' | 'creative'\n"
-            f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
+            f"   - 'surface': 'dark' | 'light'\n"
             f"   - 'type': uno de los 16 tipos del catalogo (distinto al de la frase anterior)\n"
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items', 'imagePrompt'\n"
@@ -280,13 +277,13 @@ def plan_editorial_scenes(
             f"Eres un director de edicion para videos Talking Head (persona hablando a camara).\n"
             f"Frases con tiempos:\n{sentences_text}\n\n"
             f"REGLAS ESTRICTAS PARA TALKING HEAD:\n"
-            f"1. NUNCA inventes porcentajes, estadisticas ni metricas (prohibido usar '92%', '95%', 'donut', 'gauge_meter', 'line_chart' o 'funnel_stage' si el hablante no dijo un porcentaje literal).\n"
+            f"1. NUNCA inventes porcentajes, estadisticas ni metricas.\n"
             f"2. Elige maximo 3 momentos clave de la historia y usa SOLO tipos narrativos fieles al audio: "
-            f"'ai_illustration' (maximo 2 por video, ideal cuando narra una accion, lugar o anécdota visual; incluye 'imagePrompt' en INGLES sin texto ni graficos y 'title' corto en espanol), "
-            f"'hero_title' (idea o lugar clave), 'checklist' (si enumera acciones o tareas que hizo), 'pills' (2-3 conceptos), 'comparison' (antes vs despues) o 'clock_timer' (SOLO si dice una hora o duracion exacta, copiando la hora literal como '10:00 AM' o '5:00 PM').\n"
+            f"'ai_illustration' (maximo 2 por video; incluye 'imagePrompt' en INGLES sin texto y 'title' corto en espanol), "
+            f"'hero_title', 'checklist', 'pills', 'comparison' o 'clock_timer'.\n"
             f"Devuelve un JSON con:\n"
             f"1. 'cards': maximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
-            f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items', 'imagePrompt'.\n"
+            f"Incluye 'start', 'end', 'theme', 'surface', 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items', 'imagePrompt'.\n"
             f"2. 'clips': maximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en ingles'}}.\n"
         )
 
@@ -566,7 +563,7 @@ def process_video_job(codigo: str):
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
 
             if modalidad == "story_animated":
-                story_scenes = generate_story_scenes_and_images(codigo, words, formato)
+                story_scenes = generate_story_svg_scenes(words, formato)
                 max_sec = max((w["end"] for w in words), default=20.0)
                 props_payload = {
                     "modalidad": "story_animated",
