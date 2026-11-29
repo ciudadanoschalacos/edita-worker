@@ -18,6 +18,51 @@ jobs:
         working-directory: ./remotion
         run: npm install
 
+      - name: Generar efectos de sonido (SFX) limpios
+        working-directory: ./remotion
+        run: |
+          mkdir -p public/sfx
+          python3 -c '
+          import wave, struct, math, random
+
+          def save_wav(path, samples, rate=44100):
+              with wave.open(path, "w") as f:
+                  f.setnchannels(1)
+                  f.setsampwidth(2)
+                  f.setframerate(rate)
+                  f.writeframes(b"".join(struct.pack("<h", max(-32767, min(32767, int(s * 32767)))) for s in samples))
+
+          # 1. WHOOSH suave (transición de escena, 0.22s)
+          sr = 44100
+          whoosh = []
+          prev = 0.0
+          for i in range(int(sr * 0.22)):
+              t = i / (sr * 0.22)
+              env = math.sin(math.pi * t) ** 1.6
+              noise = random.uniform(-1, 1)
+              prev = 0.82 * prev + 0.18 * noise
+              whoosh.append(prev * env * 0.45)
+          save_wav("public/sfx/whoosh.wav", whoosh)
+
+          # 2. POP corto (checks y píldoras, 0.09s)
+          pop = []
+          for i in range(int(sr * 0.09)):
+              t = i / (sr * 0.09)
+              freq = 320 + 480 * (1 - t)
+              env = (1 - t) ** 2.2
+              pop.append(math.sin(2 * math.pi * freq * (i / sr)) * env * 0.5)
+          save_wav("public/sfx/pop.wav", pop)
+
+          # 3. DING cristalino (cifras, moneda y reloj, 0.35s)
+          ding = []
+          for i in range(int(sr * 0.35)):
+              t = i / (sr * 0.35)
+              env = math.exp(-6.5 * t)
+              sig = 0.65 * math.sin(2 * math.pi * 1046.5 * (i / sr)) + 0.35 * math.sin(2 * math.pi * 1567.98 * (i / sr))
+              ding.append(sig * env * 0.42)
+          save_wav("public/sfx/ding.wav", ding)
+          '
+
       - name: Renderizar y subir video a Supabase
         working-directory: ./remotion
         env:
