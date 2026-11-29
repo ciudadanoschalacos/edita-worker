@@ -26,14 +26,16 @@ export interface WordItem {
 export interface StorySceneItem {
   start: number;
   duration: number;
-  svgCode?: string;
-  imageUrl?: string;
-  heroMotion?: 'tilt_pour' | 'float' | 'slide_in' | 'pulse';
+  imageUrl: string;
+  heroUrl?: string;
+  heroMotion?: 'tilt_pour' | 'drop_top' | 'slide_right' | 'pulse';
+  heroX?: number;
+  heroY?: number;
+  heroScale?: number;
   weather?: 'none' | 'rain' | 'sparks';
   overlayType?: 'none' | 'flood_waves' | 'level_gauge' | 'radar_pulse';
   gaugeLabel?: string;
   stampText?: string;
-  cameraMotion?: 'zoom_in' | 'zoom_out' | 'pan_right';
 }
 
 export interface StoryVideoProps {
@@ -233,37 +235,34 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  // Físicas independientes por capa SVG
-  const midEnter = spring({
-    frame: localFrame,
-    fps,
-    config: { damping: 14, stiffness: 120 },
-  });
-  const midTranslateY = (1 - midEnter) * 90;
-
-  const heroEnter = spring({
-    frame: Math.max(0, localFrame - 6),
-    fps,
-    config: { damping: 12, stiffness: 130 },
-  });
-  const heroSlideX = (1 - heroEnter) * 140;
-  const heroFloatY = Math.sin(localFrame / 10) * 10;
-  const heroTilt =
-    activeScene?.heroMotion === 'tilt_pour'
-      ? interpolate(heroEnter, [0, 1], [18, -16]) + Math.sin(localFrame / 9) * 3
-      : activeScene?.heroMotion === 'pulse'
-      ? 0
-      : Math.sin(localFrame / 14) * 3;
-  const heroScale =
-    activeScene?.heroMotion === 'pulse'
-      ? 1 + 0.05 * Math.sin(localFrame / 6)
-      : 0.9 + 0.1 * heroEnter;
-
-  const fxOpacity = interpolate(localFrame, [10, 22], [0, 1], {
-    extrapolateLeft: 'clamp',
+  // Movimiento suave de cámara 2.5D en el fondo
+  const bgScale = interpolate(localFrame, [0, sceneDurFrames], [1.03, 1.12], {
     extrapolateRight: 'clamp',
   });
-  const fxScale = 0.96 + 0.04 * Math.sin(localFrame / 7);
+
+  // Física independiente del objeto protagonista transparente (Hero Layer)
+  const heroEnter = spring({
+    frame: Math.max(0, localFrame - 4),
+    fps,
+    config: { damping: 11, stiffness: 135 },
+  });
+
+  const motion = activeScene?.heroMotion || 'slide_right';
+  let offsetX = 0;
+  let offsetY = Math.sin(localFrame / 10) * 10;
+  let rotateDeg = Math.sin(localFrame / 14) * 3;
+  let dynScale = 0.85 + 0.15 * heroEnter;
+
+  if (motion === 'slide_right') {
+    offsetX = (1 - heroEnter) * 260;
+  } else if (motion === 'drop_top') {
+    offsetY = (1 - heroEnter) * -320 + Math.sin(localFrame / 12) * 8;
+  } else if (motion === 'tilt_pour') {
+    offsetX = (1 - heroEnter) * 220;
+    rotateDeg = interpolate(heroEnter, [0, 1], [22, -18]) + Math.sin(localFrame / 8) * 3;
+  } else if (motion === 'pulse') {
+    dynScale = 0.92 + 0.08 * heroEnter + 0.04 * Math.sin(localFrame / 6);
+  }
 
   // Sello rojo animado con impacto y micro-temblor al caer
   const stampEnter = spring({
@@ -279,6 +278,8 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
   const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end + 0.2);
   const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 4) : -1;
   const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 4, chunkIndex * 4 + 4) : [];
+
+  const heroBaseWidth = (isVertical ? 1080 : 1200) * (activeScene?.heroScale ?? 0.52);
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#56a8f5', fontFamily: jakartaFont }}>
@@ -316,52 +317,44 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         );
       })}
 
-      {/* Escenario Vectorial SVG Multicapa Animado por Piezas */}
-      {activeScene?.svgCode ? (
-        <AbsoluteFill
-          style={{
-            transform: `translateY(${impactShake}px)`,
-          }}
-        >
-          <style>{`
-            .story-svg-stage svg {
-              width: 100%;
-              height: 100%;
-              display: block;
-            }
-            .story-svg-stage #layer-midground {
-              transform-box: fill-box;
-              transform-origin: center bottom;
-              transform: translateY(${midTranslateY}px);
-            }
-            .story-svg-stage #layer-hero {
-              transform-box: fill-box;
-              transform-origin: center center;
-              transform: translate(${heroSlideX}px, ${heroFloatY}px) rotate(${heroTilt}deg) scale(${heroScale});
-            }
-            .story-svg-stage #layer-fx {
-              transform-box: fill-box;
-              transform-origin: center center;
-              opacity: ${fxOpacity};
-              transform: scale(${fxScale});
-            }
-          `}</style>
-          <div
-            className="story-svg-stage"
-            style={{ width: '100%', height: '100%' }}
-            dangerouslySetInnerHTML={{ __html: activeScene.svgCode }}
-          />
-        </AbsoluteFill>
-      ) : activeScene?.imageUrl ? (
+      {/* CAPA 1: Escenario base */}
+      {activeScene?.imageUrl && (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
             src={activeScene.imageUrl}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: `scale(${bgScale}) translateY(${impactShake}px)`,
+            }}
           />
         </AbsoluteFill>
-      ) : null}
+      )}
 
-      {/* Olas de agua animadas */}
+      {/* CAPA 2: Objeto protagonista recortado transparente moviéndose independientemente */}
+      {activeScene?.heroUrl && (
+        <div
+          style={{
+            position: 'absolute',
+            left: `${activeScene.heroX ?? 50}%`,
+            top: `${activeScene.heroY ?? 46}%`,
+            width: heroBaseWidth,
+            opacity: heroEnter,
+            transform: `translate(-50%, -50%) translate(${offsetX}px, ${offsetY + impactShake}px) rotate(${rotateDeg}deg) scale(${dynScale})`,
+            filter: 'drop-shadow(0 22px 26px rgba(15, 23, 42, 0.34))',
+            pointerEvents: 'none',
+            zIndex: 20,
+          }}
+        >
+          <Img
+            src={activeScene.heroUrl}
+            style={{ width: '100%', height: 'auto', display: 'block' }}
+          />
+        </div>
+      )}
+
+      {/* CAPA 3: Olas de agua animadas */}
       {(activeScene?.overlayType === 'flood_waves' || activeScene?.weather === 'rain') && (
         <AnimatedWaterWaves localFrame={localFrame} durFrames={sceneDurFrames} />
       )}
