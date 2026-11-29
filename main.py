@@ -47,7 +47,9 @@ def run_cmd(cmd: list[str]):
 
 
 async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) -> list[dict]:
-    communicate = edge_tts.Communicate(text, voice_name, rate="+6%")
+    # Normaliza fonéticamente "video" a "vídeo" solo para el audio (los subtítulos conservan "video")
+    spoken_text = re.sub(r"\bvideo(s)?\b", r"vídeo\1", text, flags=re.IGNORECASE)
+    communicate = edge_tts.Communicate(spoken_text, voice_name, rate="+6%")
     words_timing = []
     with open(audio_out, "wb") as f:
         async for chunk in communicate.stream():
@@ -56,8 +58,10 @@ async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) 
             elif chunk["type"] == "WordBoundary":
                 start_sec = chunk["offset"] / 10_000_000.0
                 dur_sec = chunk["duration"] / 10_000_000.0
+                # Restaura la grafía original sin tilde si el token era "vídeo"
+                clean_word = re.sub(r"\bvídeo(s)?\b", r"video\1", chunk["text"], flags=re.IGNORECASE)
                 words_timing.append({
-                    "word": chunk["text"],
+                    "word": clean_word,
                     "start": round(start_sec, 3),
                     "end": round(start_sec + max(dur_sec, 0.14), 3),
                 })
@@ -141,18 +145,18 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
     )
 
     scene_catalog = (
-        "Tipos visuales disponibles (no repitas el mismo tipo dos veces seguidas):\n"
-        "1. 'coin_badge': cuando mencione dinero, precios, centavos, soles o rentabilidad ('statValue': 'S/ 24' o '30¢', 'title': máx 3 palabras).\n"
-        "2. 'clock_timer': cuando hable de velocidad, minutos, horas, demora o rapidez ('statValue': '3 MIN' o '24/7', 'title': máx 3 palabras).\n"
-        "3. 'waveform_timeline': cuando hable de voz, audio, sincronización, edición o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave de esa frase).\n"
-        "4. 'typewriter_box': cuando hable de escribir una idea, prompt, comando o guion ('title': 'PROMPT / IDEA', 'subtitle': frase corta de max 4 palabras que se escribirá letra a letra).\n"
-        "5. 'deliverables_stack': cuando enumere beneficios, resultados o entregables clave ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
-        "6. 'donut': cuando mencione un porcentaje exacto ('numericPercent': int 1-100, 'statValue': '88%', 'title': máx 4 palabras).\n"
-        "7. 'bars': cuando compare crecimiento o multiplicación ('title', 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
-        "8. 'checklist': cuando enumere pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
-        "9. 'pills': cuando mencione 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
+        "Tipos visuales disponibles (NUNCA repitas el mismo tipo dos veces seguidas):\n"
+        "1. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': máx 3 palabras distintas del statValue).\n"
+        "2. 'clock_timer': velocidad, minutos, horas o ahorro de tiempo ('statValue': '3 MIN' o '5 HORAS', 'title': contexto de 2-3 palabras, NUNCA repitas el statValue en el title).\n"
+        "3. 'waveform_timeline': voz, audio, sincronización o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave).\n"
+        "4. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de máx 4 palabras).\n"
+        "5. 'deliverables_stack': beneficios, resultados o entregables ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
+        "6. 'donut': porcentaje exacto ('numericPercent': int 1-100, 'statValue': '92%', 'title': sustantivo corto de 2-3 palabras SIN repetir el porcentaje, ej. 'VENTAS PERDIDAS').\n"
+        "7. 'bars': crecimiento o multiplicación ('title': máx 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
+        "8. 'checklist': pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
+        "9. 'pills': 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
         "10. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
-        "11. 'window_ui': software, plataforma o automatización ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
+        "11. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
         "12. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
     )
 
@@ -167,9 +171,9 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando 'surface': 'dark' y 'light' para contraste visual):\n"
             f"   - 'start': float (inicio exacto de esa frase)\n"
             f"   - 'end': float (fin exacto de esa frase)\n"
-            f"   - 'theme': 'urgent' | 'growth' | 'tech' | 'creative'\n"
+            f"   - 'theme': SOLO uno de estos 4 valores exactos: 'urgent' | 'growth' | 'tech' | 'creative'\n"
             f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
-            f"   - 'type': uno de los 12 tipos del catálogo\n"
+            f"   - 'type': uno de los 12 tipos del catálogo (distinto al de la frase anterior)\n"
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
         )
@@ -180,7 +184,7 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             f"{scene_catalog}\n"
             f"Devuelve un JSON con:\n"
             f"1. 'cards': máximo 4 escenas editoriales en los momentos clave, usando el 'start' y 'end' de la frase (3.2s a 6.0s, sin superponerse). "
-            f"Incluye 'start', 'end', 'theme', 'surface', 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'numericPercent', 'items'.\n"
+            f"Incluye 'start', 'end', 'theme' ('urgent'|'growth'|'tech'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'numericPercent', 'items'.\n"
             f"2. 'clips': máximo 2 momentos sin tarjeta para ventana flotante B-roll: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
         )
 
@@ -192,8 +196,12 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
     parsed = json.loads(chat.choices[0].message.content)
     raw_cards = sorted(parsed.get("cards", []), key=lambda x: float(x.get("start", 0)))
 
+    valid_themes = {"urgent", "growth", "tech", "creative"}
+    alt_types = ["pills", "checklist", "comparison", "hero_title"]
+
     if modalidad == "faceless" and raw_cards:
         synced_cards = []
+        prev_type = ""
         for idx, c in enumerate(raw_cards):
             s_t = 0.0 if idx == 0 else float(c.get("start", 0))
             next_s = (
@@ -203,6 +211,23 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
             )
             e_t = max(float(c.get("end", next_s)), next_s)
             dur = round(max(2.2, e_t - s_t), 2)
+
+            if c.get("theme") not in valid_themes:
+                c["theme"] = "tech"
+
+            # Evitar repetir el mismo diseño en dos frases consecutivas
+            c_type = c.get("type", "hero_title")
+            if c_type == prev_type:
+                c_type = alt_types[idx % len(alt_types)]
+            c["type"] = c_type
+            prev_type = c_type
+
+            # Evitar que statValue y title digan exactamente lo mismo
+            stat_v = str(c.get("statValue") or "").strip()
+            title_v = str(c.get("title") or "").strip()
+            if stat_v and (title_v.upper() == stat_v.upper() or stat_v.upper() in title_v.upper()):
+                c["title"] = "TIEMPO INVERTIDO" if c_type == "clock_timer" else "IMPACTO CLAVE"
+
             c["start"] = round(s_t, 2)
             c["duration"] = dur
             c["layout"] = "fullscreen"
@@ -218,6 +243,8 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         if s_t >= total_dur - 1.0:
             break
         last_end = s_t + dur
+        if c.get("theme") not in valid_themes:
+            c["theme"] = "tech"
         c["start"] = round(s_t, 2)
         c["duration"] = dur
         c["layout"] = c.get("layout") or ("split" if idx % 2 == 0 else "floating")
