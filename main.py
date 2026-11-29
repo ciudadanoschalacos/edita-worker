@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import base64
 import asyncio
 import subprocess
 import tempfile
@@ -131,135 +132,32 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
     return brolls_out
 
 
-def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> tuple[list[dict], list[dict]]:
-    if len(full_text.strip()) < 10 or not words:
-        return [], []
-
-    sentences = group_words_into_sentences(words)
-    total_dur = max((w["end"] for w in words), default=20.0)
-    sentences_text = "\n".join(
-        f"Frase {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
-        for i, s in enumerate(sentences)
+def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
+    img_size = "1024x1536" if formato == "9:16" else "1536x1024"
+    full_prompt = (
+        f"{prompt_en}. Flat 2D vector editorial illustration, Kurzgesagt style, "
+        f"clean bold geometric shapes, vibrant colors, NO text, NO letters, NO numbers inside the image."
     )
-
-    scene_catalog = (
-        "Tipos visuales disponibles (NUNCA repitas el mismo tipo dos veces seguidas):\n"
-        "1. 'line_chart': curva de crecimiento exponencial, subida de ventas, tráfico o resultados ('statValue': '+300%' o '3X', 'title': máx 3 palabras).\n"
-        "2. 'gauge_meter': velocímetro / medidor de eficiencia, rendimiento o productividad ('numericPercent': int 75-98, 'statValue': '95%', 'title': máx 3 palabras).\n"
-        "3. 'funnel_stage': embudo de conversión, captación de clientes o filtrado ('title': 'EMBUDO DE VENTAS', 'items': ['1,000 Visitas', '120 Leads', '35 Clientes']).\n"
-        "4. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': máx 3 palabras distintas del statValue).\n"
-        "5. 'clock_timer': velocidad, minutos, horas o ahorro de tiempo ('statValue': '3 MIN' o '5 HORAS', 'title': contexto de 2-3 palabras, NUNCA repitas el statValue en el title).\n"
-        "6. 'waveform_timeline': voz, audio, sincronización o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave).\n"
-        "7. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de máx 4 palabras).\n"
-        "8. 'deliverables_stack': beneficios, resultados o entregables ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
-        "9. 'donut': porcentaje exacto ('numericPercent': int 1-100, 'statValue': '92%', 'title': sustantivo corto de 2-3 palabras SIN repetir el porcentaje).\n"
-        "10. 'bars': comparación de barras Antes vs Después ('title': máx 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
-        "11. 'checklist': pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
-        "12. 'pills': 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
-        "13. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
-        "14. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
-        "15. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+    img_res = openai_client.images.generate(
+        model="gpt-image-1-mini",
+        prompt=full_prompt,
+        size=img_size,
+        quality="low",
     )
-
-    if modalidad == "faceless":
-        prompt_llm = (
-            f"Eres un director de arte senior en Remotion. El audio dura {total_dur:.1f}s y tiene {len(sentences)} frases exactas:\n"
-            f"{sentences_text}\n\n"
-            f"{scene_catalog}\n"
-            f"TAREA: Crea UNA escena visual en 'cards' por cada Frase para cubrir TODO el video sin huecos vacíos.\n"
-            f"Devuelve un JSON con:\n"
-            f"1. 'clips': []\n"
-            f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando 'surface': 'dark' y 'light' para contraste visual):\n"
-            f"   - 'start': float (inicio exacto de esa frase)\n"
-            f"   - 'end': float (fin exacto de esa frase)\n"
-            f"   - 'theme': SOLO uno de estos 4 valores exactos: 'urgent' | 'growth' | 'tech' | 'creative'\n"
-            f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
-            f"   - 'type': uno de los 15 tipos del catálogo (distinto al de la frase anterior)\n"
-            f"   - 'layout': 'fullscreen'\n"
-            f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items'\n"
-        )
-    else:
-        prompt_llm = (
-            f"Eres un director de edición para videos Talking Head (persona hablando a cámara).\n"
-            f"Frases con tiempos:\n{sentences_text}\n\n"
-            f"REGLAS ESTRICTAS PARA TALKING HEAD:\n"
-            f"1. NUNCA inventes porcentajes, estadísticas ni métricas (prohibido usar '92%', '95%', 'donut', 'gauge_meter', 'line_chart' o 'funnel_stage' si el hablante no dijo un porcentaje literal).\n"
-            f"2. Elige máximo 3 momentos clave de la historia y usa SOLO tipos narrativos fieles al audio: "
-            f"'hero_title' (idea o lugar clave), 'checklist' (si enumera acciones o tareas que hizo), 'pills' (2-3 conceptos), 'comparison' (antes vs después) o 'clock_timer' (SOLO si dice una hora o duración exacta, copiando la hora literal como '10:00 AM' o '5:00 PM').\n"
-            f"Devuelve un JSON con:\n"
-            f"1. 'cards': máximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
-            f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items'.\n"
-            f"2. 'clips': máximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en inglés'}}.\n"
-        )
-
-    chat = openai_client.chat.completions.create(
-        model="gpt-4o-mini",
-        response_format={"type": "json_object"},
-        messages=[{"role": "user", "content": prompt_llm}],
+    img_bytes = base64.b64decode(img_res.data[0].b64_json)
+    storage_path = f"{codigo}/card_illus_{idx}.png"
+    supabase.storage.from_("videos-editados").upload(
+        storage_path, img_bytes, {"content-type": "image/png", "upsert": "true"}
     )
-    parsed = json.loads(chat.choices[0].message.content)
-    raw_cards = sorted(parsed.get("cards", []), key=lambda x: float(x.get("start", 0)))
+    return supabase.storage.from_("videos-editados").get_public_url(storage_path)
 
-    valid_themes = {"urgent", "growth", "tech", "creative"}
-    alt_types = ["pills", "checklist", "comparison", "hero_title"]
-
-    if modalidad == "faceless" and raw_cards:
-        synced_cards = []
-        prev_type = ""
-        for idx, c in enumerate(raw_cards):
-            s_t = 0.0 if idx == 0 else float(c.get("start", 0))
-            next_s = (
-                float(raw_cards[idx + 1].get("start", total_dur + 0.6))
-                if idx + 1 < len(raw_cards)
-                else total_dur + 0.7
-            )
-            e_t = max(float(c.get("end", next_s)), next_s)
-            dur = round(max(2.2, e_t - s_t), 2)
-
-            if c.get("theme") not in valid_themes:
-                c["theme"] = "tech"
-
-            c_type = c.get("type", "hero_title")
-            if c_type == prev_type:
-                c_type = alt_types[idx % len(alt_types)]
-            c["type"] = c_type
-            prev_type = c_type
-
-            stat_v = str(c.get("statValue") or "").strip()
-            title_v = str(c.get("title") or "").strip()
-            if stat_v and (title_v.upper() == stat_v.upper() or stat_v.upper() in title_v.upper()):
-                c["title"] = "TIEMPO INVERTIDO" if c_type == "clock_timer" else "IMPACTO CLAVE"
-
-            c["start"] = round(s_t, 2)
-            c["duration"] = dur
-            c["layout"] = "fullscreen"
-            synced_cards.append(c)
-        return synced_cards, []
-
-    clean_th_cards = []
-    last_end = 0.0
-    for idx, c in enumerate(raw_cards[:3]):
-        s_t = max(float(c.get("start", 1.0)), last_end + 0.4)
-        e_t = max(float(c.get("end", s_t + 3.8)), s_t + 3.2)
-        dur = round(min(6.0, e_t - s_t), 2)
-        if s_t >= total_dur - 1.0:
-            break
-        last_end = s_t + dur
-        if c.get("theme") not in valid_themes:
-            c["theme"] = "tech"
-        c["start"] = round(s_t, 2)
-        c["duration"] = dur
-        c["layout"] = "split"
-        clean_th_cards.append(c)
-
-    return clean_th_cards, parsed.get("clips", [])[:2]
 
 def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: str) -> list[dict]:
     sentences = group_words_into_sentences(words)
     total_dur = max((w["end"] for w in words), default=25.0)
     sentences_text = "\n".join(
         f"Escena {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
-        for i, s in enumerate(sentences[:8])
+        for i, s in enumerate(sentences[:7])
     )
 
     prompt_story = (
@@ -294,7 +192,6 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
             size=img_size,
             quality="low",
         )
-        import base64
         b64_data = img_res.data[0].b64_json
         img_bytes = base64.b64decode(b64_data)
         storage_path = f"{codigo}/story_scene_{idx}.png"
@@ -312,6 +209,165 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
             "cameraMotion": sc.get("cameraMotion", "zoom_in"),
         })
     return final_scenes
+
+
+def plan_editorial_scenes(
+    full_text: str, words: list[dict], modalidad: str, codigo: str = "", formato: str = "9:16"
+) -> tuple[list[dict], list[dict]]:
+    if len(full_text.strip()) < 10 or not words:
+        return [], []
+
+    sentences = group_words_into_sentences(words)
+    total_dur = max((w["end"] for w in words), default=20.0)
+    sentences_text = "\n".join(
+        f"Frase {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
+        for i, s in enumerate(sentences)
+    )
+
+    scene_catalog = (
+        "Tipos visuales disponibles (NUNCA repitas el mismo tipo dos veces seguidas):\n"
+        "1. 'line_chart': curva de crecimiento exponencial, subida de ventas, tráfico o resultados ('statValue': '+300%' o '3X', 'title': máx 3 palabras).\n"
+        "2. 'gauge_meter': velocímetro / medidor de eficiencia, rendimiento o productividad ('numericPercent': int 75-98, 'statValue': '95%', 'title': máx 3 palabras).\n"
+        "3. 'funnel_stage': embudo de conversión, captación de clientes o filtrado ('title': 'EMBUDO DE VENTAS', 'items': ['1,000 Visitas', '120 Leads', '35 Clientes']).\n"
+        "4. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': máx 3 palabras distintas del statValue).\n"
+        "5. 'clock_timer': velocidad, minutos, horas o ahorro de tiempo ('statValue': '3 MIN' o '5 HORAS', 'title': contexto de 2-3 palabras, NUNCA repitas el statValue en el title).\n"
+        "6. 'waveform_timeline': voz, audio, sincronización o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave).\n"
+        "7. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de máx 4 palabras).\n"
+        "8. 'deliverables_stack': beneficios, resultados o entregables ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
+        "9. 'donut': porcentaje exacto ('numericPercent': int 1-100, 'statValue': '92%', 'title': sustantivo corto de 2-3 palabras SIN repetir el porcentaje).\n"
+        "10. 'bars': comparación de barras Antes vs Después ('title': máx 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
+        "11. 'checklist': pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
+        "12. 'pills': 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
+        "13. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
+        "14. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
+        "15. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+        "16. 'ai_illustration': SOLO cuando la frase cuente una situación, historia o escena visual donde ningún gráfico anterior encaje ('title': máx 3 palabras en español, 'imagePrompt': descripción visual detallada en INGLÉS de la escena sin texto; máximo 3 por video).\n"
+    )
+
+    if modalidad == "faceless":
+        prompt_llm = (
+            f"Eres un director de arte senior en Remotion. El audio dura {total_dur:.1f}s y tiene {len(sentences)} frases exactas:\n"
+            f"{sentences_text}\n\n"
+            f"{scene_catalog}\n"
+            f"TAREA: Crea UNA escena visual en 'cards' por cada Frase para cubrir TODO el video sin huecos vacíos.\n"
+            f"Devuelve un JSON con:\n"
+            f"1. 'clips': []\n"
+            f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando 'surface': 'dark' y 'light' para contraste visual):\n"
+            f"   - 'start': float (inicio exacto de esa frase)\n"
+            f"   - 'end': float (fin exacto de esa frase)\n"
+            f"   - 'theme': SOLO uno de estos 4 valores exactos: 'urgent' | 'growth' | 'tech' | 'creative'\n"
+            f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
+            f"   - 'type': uno de los 16 tipos del catálogo (distinto al de la frase anterior)\n"
+            f"   - 'layout': 'fullscreen'\n"
+            f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items', 'imagePrompt'\n"
+        )
+    else:
+        prompt_llm = (
+            f"Eres un director de edición para videos Talking Head (persona hablando a cámara).\n"
+            f"Frases con tiempos:\n{sentences_text}\n\n"
+            f"REGLAS ESTRICTAS PARA TALKING HEAD:\n"
+            f"1. NUNCA inventes porcentajes, estadísticas ni métricas (prohibido usar '92%', '95%', 'donut', 'gauge_meter', 'line_chart' o 'funnel_stage' si el hablante no dijo un porcentaje literal).\n"
+            f"2. Elige máximo 3 momentos clave de la historia y usa SOLO tipos narrativos fieles al audio: "
+            f"'ai_illustration' (máximo 2 por video, ideal cuando narra una acción, lugar o anécdota visual; incluye 'imagePrompt' en INGLÉS sin texto y 'title' corto en español), "
+            f"'hero_title' (idea o lugar clave), 'checklist' (si enumera acciones o tareas que hizo), 'pills' (2-3 conceptos), 'comparison' (antes vs después) o 'clock_timer' (SOLO si dice una hora o duración exacta, copiando la hora literal como '10:00 AM' o '5:00 PM').\n"
+            f"Devuelve un JSON con:\n"
+            f"1. 'cards': máximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
+            f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items', 'imagePrompt'.\n"
+            f"2. 'clips': máximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en inglés'}}.\n"
+        )
+
+    chat = openai_client.chat.completions.create(
+        model="gpt-4o-mini",
+        response_format={"type": "json_object"},
+        messages=[{"role": "user", "content": prompt_llm}],
+    )
+    parsed = json.loads(chat.choices[0].message.content)
+    raw_cards = sorted(parsed.get("cards", []), key=lambda x: float(x.get("start", 0)))
+
+    valid_themes = {"urgent", "growth", "tech", "creative"}
+    alt_types = ["pills", "checklist", "comparison", "hero_title"]
+
+    if modalidad == "faceless" and raw_cards:
+        synced_cards = []
+        prev_type = ""
+        illus_count = 0
+        for idx, c in enumerate(raw_cards):
+            s_t = 0.0 if idx == 0 else float(c.get("start", 0))
+            next_s = (
+                float(raw_cards[idx + 1].get("start", total_dur + 0.6))
+                if idx + 1 < len(raw_cards)
+                else total_dur + 0.7
+            )
+            e_t = max(float(c.get("end", next_s)), next_s)
+            dur = round(max(2.2, e_t - s_t), 2)
+
+            if c.get("theme") not in valid_themes:
+                c["theme"] = "tech"
+
+            c_type = c.get("type", "hero_title")
+            if c_type == prev_type:
+                c_type = alt_types[idx % len(alt_types)]
+            if c_type == "ai_illustration" and illus_count >= 3:
+                c_type = alt_types[idx % len(alt_types)]
+
+            if c_type == "ai_illustration" and codigo:
+                try:
+                    c["imageUrl"] = generate_single_illustration(
+                        codigo, idx, c.get("imagePrompt") or c.get("title", "modern concept"), formato
+                    )
+                    illus_count += 1
+                except Exception as img_err:
+                    print(f"[{codigo}] Fallback SVG en escena {idx}: {img_err}", flush=True)
+                    c_type = alt_types[idx % len(alt_types)]
+
+            c["type"] = c_type
+            prev_type = c_type
+
+            stat_v = str(c.get("statValue") or "").strip()
+            title_v = str(c.get("title") or "").strip()
+            if stat_v and (title_v.upper() == stat_v.upper() or stat_v.upper() in title_v.upper()):
+                c["title"] = "TIEMPO INVERTIDO" if c_type == "clock_timer" else "IMPACTO CLAVE"
+
+            c["start"] = round(s_t, 2)
+            c["duration"] = dur
+            c["layout"] = "fullscreen"
+            synced_cards.append(c)
+        return synced_cards, []
+
+    clean_th_cards = []
+    last_end = 0.0
+    th_illus_count = 0
+    for idx, c in enumerate(raw_cards[:3]):
+        s_t = max(float(c.get("start", 1.0)), last_end + 0.4)
+        e_t = max(float(c.get("end", s_t + 3.8)), s_t + 3.2)
+        dur = round(min(6.0, e_t - s_t), 2)
+        if s_t >= total_dur - 1.0:
+            break
+        last_end = s_t + dur
+        if c.get("theme") not in valid_themes:
+            c["theme"] = "tech"
+
+        c_type = c.get("type", "hero_title")
+        if c_type == "ai_illustration" and th_illus_count >= 2:
+            c_type = "hero_title"
+        if c_type == "ai_illustration" and codigo:
+            try:
+                c["imageUrl"] = generate_single_illustration(
+                    codigo, idx, c.get("imagePrompt") or c.get("title", "daily story scene"), formato
+                )
+                th_illus_count += 1
+            except Exception as img_err:
+                print(f"[{codigo}] Fallback en talking_head escena {idx}: {img_err}", flush=True)
+                c_type = "hero_title"
+
+        c["type"] = c_type
+        c["start"] = round(s_t, 2)
+        c["duration"] = dur
+        c["layout"] = "split"
+        clean_th_cards.append(c)
+
+    return clean_th_cards, parsed.get("clips", [])[:2]
+
 
 def process_video_job(codigo: str):
     print(f"[{codigo}] 1. Iniciando job en Cloud Run...", flush=True)
@@ -340,7 +396,7 @@ def process_video_job(codigo: str):
                 cut_path = os.path.join(tmp, "cut.mp4")
                 audio_path = os.path.join(tmp, "audio.mp3")
 
-actual_path = ruta_orig
+                actual_path = ruta_orig
                 try:
                     if not actual_path or actual_path == "pendiente":
                         raise FileNotFoundError("Ruta pendiente")
@@ -353,7 +409,7 @@ actual_path = ruta_orig
                     actual_path = f"{codigo}/{video_files[0]['name']}"
                     print(f"[{codigo}] Usando archivo encontrado en bucket: {actual_path}", flush=True)
                     file_bytes = supabase.storage.from_("videos-crudos").download(actual_path)
-                    
+
                 with open(raw_path, "wb") as f:
                     f.write(file_bytes)
 
@@ -444,7 +500,7 @@ actual_path = ruta_orig
 
             else:
                 if not guion_texto:
-                    raise ValueError("El pedido faceless no tiene guion_texto")
+                    raise ValueError(f"El pedido {modalidad} no tiene guion_texto")
 
                 should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
                 if should_expand:
@@ -495,7 +551,7 @@ actual_path = ruta_orig
                     )
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
 
-if modalidad == "story_animated":
+            if modalidad == "story_animated":
                 story_scenes = generate_story_scenes_and_images(codigo, words, formato)
                 max_sec = max((w["end"] for w in words), default=20.0)
                 props_payload = {
@@ -506,8 +562,9 @@ if modalidad == "story_animated":
                     "words": words,
                     "scenes": story_scenes,
                 }
+                scene_count = len(story_scenes)
             else:
-                cards_plan, broll_plan = plan_editorial_scenes(full_text, words, modalidad)
+                cards_plan, broll_plan = plan_editorial_scenes(full_text, words, modalidad, codigo, formato)
                 brolls_for_remotion = (
                     fetch_pixabay_urls(broll_plan, formato, limit=2)
                     if modalidad == "talking_head"
@@ -524,25 +581,7 @@ if modalidad == "story_animated":
                     "cards": cards_plan,
                     "brolls": brolls_for_remotion,
                 }
-
-            cards_plan, broll_plan = plan_editorial_scenes(full_text, words, modalidad)
-            brolls_for_remotion = (
-                fetch_pixabay_urls(broll_plan, formato, limit=2)
-                if modalidad == "talking_head"
-                else []
-            )
-
-            max_sec = max((w["end"] for w in words), default=15.0)
-            props_payload = {
-                "modalidad": modalidad,
-                "videoUrl": media_public_url if modalidad == "talking_head" else "",
-                "audioUrl": media_public_url if modalidad == "faceless" else "",
-                "formato": formato,
-                "durationInFrames": int(round((max_sec + 0.8) * 30)),
-                "words": words,
-                "cards": cards_plan,
-                "brolls": brolls_for_remotion,
-            }
+                scene_count = len(cards_plan)
 
             gh_repo = os.environ.get("GITHUB_REPO", "")
             gh_token = os.environ.get("GITHUB_TOKEN", "")
@@ -561,7 +600,7 @@ if modalidad == "story_animated":
                 },
                 timeout=15,
             )
-            print(f"[{codigo}] GitHub Actions Remotion disparado: status={gh_res.status_code}, cards={len(cards_plan)}", flush=True)
+            print(f"[{codigo}] GitHub Actions Remotion disparado ({modalidad}): status={gh_res.status_code}, scenes={scene_count}", flush=True)
 
     except Exception as e:
         print(f"[{codigo}] ERROR FATAL: {e}", flush=True)
