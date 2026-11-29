@@ -65,7 +65,6 @@ const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
     );
   });
 
-  // Destello sutil de relámpago cada ~75 frames
   const cycle = frame % 75;
   const flashOpacity =
     cycle === 10 || cycle === 14 ? 0.24 : cycle === 11 ? 0.1 : 0;
@@ -193,7 +192,7 @@ const LevelGaugeOverlay: React.FC<{
           backgroundColor: '#ef4444',
           border: '2px solid #ffffff',
           color: '#fff',
-          fontWeight: 900,
+          fontWeight: 800,
           fontSize: 20,
           padding: '4px 12px',
           borderRadius: 10,
@@ -232,7 +231,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  // Movimiento de cámara 2.5D dinámico (zoom + paneo + flotación suave)
   const floatY = Math.sin(localFrame / 14) * 8;
   let scale = 1.08;
   let translateX = 0;
@@ -246,7 +244,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     scale = interpolate(localFrame, [0, sceneDurFrames], [1.05, 1.2], { extrapolateRight: 'clamp' });
   }
 
-  // Sello rojo animado con impacto y micro-temblor al caer
   const stampEnter = spring({
     frame: Math.max(0, localFrame - 10),
     fps,
@@ -263,17 +260,47 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: '#56a8f5', fontFamily: jakartaFont }}>
+      {/* Narración principal */}
       {audioUrl && <Audio src={audioUrl} volume={1} />}
 
-      <Loop durationInFrames={240}>
-        <Audio src={staticFile('sfx/ambient.wav')} volume={0.14} />
-      </Loop>
+      {/* Efectos de sonido sincronizados por escena */}
+      {scenes.map((sc, idx) => {
+        const startFrame = Math.max(0, Math.round(sc.start * fps));
+        const durFrames = Math.max(15, Math.round(sc.duration * fps));
+        return (
+          <React.Fragment key={idx}>
+            {/* Whoosh al entrar cada nueva ilustración */}
+            {idx > 0 && (
+              <Sequence from={startFrame} durationInFrames={12}>
+                <Audio src={staticFile('sfx/whoosh.wav')} volume={0.42} />
+              </Sequence>
+            )}
 
-      {scenes.map((sc, idx) => (
-        <Sequence key={idx} from={Math.max(0, Math.round(sc.start * fps))} durationInFrames={10}>
-          <Audio src={staticFile('sfx/whoosh.wav')} volume={0.16} />
-        </Sequence>
-      ))}
+            {/* Sonido de lluvia continuo solo durante escenas con lluvia */}
+            {sc.weather === 'rain' && (
+              <Sequence from={startFrame} durationInFrames={durFrames}>
+                <Loop durationInFrames={120}>
+                  <Audio src={staticFile('sfx/rain_loop.wav')} volume={0.28} />
+                </Loop>
+              </Sequence>
+            )}
+
+            {/* Pop digital cuando aparece el medidor de nivel */}
+            {sc.overlayType === 'level_gauge' && (
+              <Sequence from={startFrame + 6} durationInFrames={10}>
+                <Audio src={staticFile('sfx/pop_gauge.wav')} volume={0.38} />
+              </Sequence>
+            )}
+
+            {/* Golpe seco sincronizado exactamente con la caída del sello rojo (frame +10) */}
+            {sc.stampText && (
+              <Sequence from={startFrame + 10} durationInFrames={15}>
+                <Audio src={staticFile('sfx/stamp_hit.wav')} volume={0.58} />
+              </Sequence>
+            )}
+          </React.Fragment>
+        );
+      })}
 
       {/* Ilustración de fondo con movimiento de cámara 2.5D */}
       {activeScene?.imageUrl && (
@@ -290,7 +317,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </AbsoluteFill>
       )}
 
-      {/* Olas de agua animadas subiendo cuando hay inundación */}
+      {/* Olas de agua animadas */}
       {(activeScene?.overlayType === 'flood_waves' || activeScene?.weather === 'rain') && (
         <AnimatedWaterWaves localFrame={localFrame} durFrames={sceneDurFrames} />
       )}
@@ -304,7 +331,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       )}
 
-      {/* Viñeta ligera para conservar el cielo azul luminoso y alegre */}
+      {/* Viñeta ligera para conservar el cielo azul luminoso */}
       <AbsoluteFill
         style={{
           background:
@@ -337,7 +364,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       </div>
 
-      {/* Subtítulos superiores estilo infografía: borde negro grueso + píldora rojo coral con borde blanco */}
+      {/* Subtítulos superiores estilo infografía */}
       {currentChunk.length > 0 && (
         <div
           style={{
@@ -360,7 +387,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
                 key={i}
                 style={{
                   color: '#ffffff',
-                  fontWeight: 900,
+                  fontWeight: 800,
                   fontSize: isVertical ? 54 : 42,
                   lineHeight: 1.15,
                   padding: isActive ? '2px 16px' : '2px 6px',
