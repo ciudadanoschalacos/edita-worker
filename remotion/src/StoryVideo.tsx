@@ -15,7 +15,7 @@ import { loadFont as loadAnton } from '@remotion/google-fonts/Anton';
 import { loadFont as loadJakarta } from '@remotion/google-fonts/PlusJakartaSans';
 
 const { fontFamily: antonFont } = loadAnton();
-const { fontFamily: jakartaFont } = loadJakarta('normal', { weights: ['700', '800', '900'] });
+const { fontFamily: jakartaFont } = loadJakarta('normal', { weights: ['700', '800'] });
 
 export interface WordItem {
   word: string;
