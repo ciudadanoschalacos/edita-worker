@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import asyncio
 import subprocess
@@ -46,7 +47,7 @@ def run_cmd(cmd: list[str]):
 
 
 async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) -> list[dict]:
-    communicate = edge_tts.Communicate(text, voice_name, rate="+7%")
+    communicate = edge_tts.Communicate(text, voice_name, rate="+6%")
     words_timing = []
     with open(audio_out, "wb") as f:
         async for chunk in communicate.stream():
@@ -58,9 +59,32 @@ async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) 
                 words_timing.append({
                     "word": chunk["text"],
                     "start": round(start_sec, 3),
-                    "end": round(start_sec + max(dur_sec, 0.12), 3),
+                    "end": round(start_sec + max(dur_sec, 0.14), 3),
                 })
     return words_timing
+
+
+def group_words_into_sentences(words: list[dict]) -> list[dict]:
+    """Agrupa las palabras en frases/oraciones reales para que cada escena dure exactamente lo que dura la frase."""
+    if not words:
+        return []
+    sentences = []
+    cur_words = []
+    for idx, w in enumerate(words):
+        cur_words.append(w)
+        token = w["word"].strip()
+        next_gap = (words[idx + 1]["start"] - w["end"]) if idx + 1 < len(words) else 1.0
+        ends_punct = bool(re.search(r"[.!?;:]$", token))
+        too_long = len(cur_words) >= 14 and (next_gap > 0.25 or token.endswith(","))
+
+        if ends_punct or next_gap > 0.42 or too_long or idx == len(words) - 1:
+            sentences.append({
+                "start": cur_words[0]["start"],
+                "end": cur_words[-1]["end"],
+                "text": " ".join(x["word"].strip() for x in cur_words),
+            })
+            cur_words = []
+    return sentences
 
 
 def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> list[dict]:
@@ -110,46 +134,43 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
     if len(full_text.strip()) < 10 or not words:
         return [], []
 
-    timed_lines = []
-    for i in range(0, len(words), 5):
-        grp = words[i : i + 5]
-        t0 = grp[0]["start"]
-        t1 = grp[-1]["end"]
-        txt = " ".join(w["word"].strip() for w in grp)
-        timed_lines.append(f"[{t0:.1f}s - {t1:.1f}s] {txt}")
-    timed_transcript = "\n".join(timed_lines)
+    sentences = group_words_into_sentences(words)
     total_dur = max((w["end"] for w in words), default=20.0)
+    sentences_text = "\n".join(
+        f"Frase {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
+        for i, s in enumerate(sentences)
+    )
 
     if modalidad == "faceless":
         prompt_llm = (
-            f"Eres un director de arte senior especializado en videos Motion Graphics editoriales en Remotion "
-            f"(estilo agencia moderna con tipografía condensada, ventanas macOS, checklists interactivos y comparativas). "
-            f"El video dura {total_dur:.1f} segundos y NO tiene persona en cámara.\n\n"
-            f"REGLA DE ORO: Debes dividir TODO el video en una secuencia continua de entre 7 y 12 escenas visuales "
-            f"consecutivas que cubran desde el segundo 0.0 hasta el {total_dur:.1f}s SIN DEJAR HUECOS VACÍOS. "
-            f"Cada escena debe durar entre 3.0 y 5.5 segundos y empezar justo cuando termina la anterior.\n\n"
+            f"Eres un director de Motion Graphics en Remotion. El audio dura {total_dur:.1f}s y está dividido en {len(sentences)} frases exactas:\n"
+            f"{sentences_text}\n\n"
+            f"TAREA: Crea exactamente UNA escena visual en 'cards' por cada Frase (o combinando 2 frases muy cortas si juntas duran < 6s), "
+            f"de modo que cada gráfico aparezca en el segundo exacto en que empieza la frase y permanezca en pantalla durante TODA esa frase.\n\n"
             f"Devuelve un JSON con:\n"
-            f"1. 'clips': [] (lista vacía, NO uses B-roll).\n"
-            f"2. 'cards': lista de escenas consecutivas. Alterna los estilos visuales para que nunca haya dos iguales seguidas:\n"
-            f"   - 'hero_title': titular gigante condensado ('title', máx 4 palabras en MAYÚSCULAS) + frase cursiva ('subtitle', máx 5 palabras).\n"
-            f"   - 'stat': dato numérico gigante ('statValue', ej: '90%', '5 HORAS', '3 MIN') + 'title' (máx 4 palabras).\n"
-            f"   - 'checklist': tarjeta blanca estilo lista de pasos ('title', ej: 'EN 4 PASOS') + 'items' (lista de 3 o 4 pasos cortos).\n"
-            f"   - 'pills': título en mayúsculas ('title', 1-2 palabras) + 'items' (lista de exactamente 3 pilares/herramientas cortas).\n"
-            f"   - 'comparison': contraste Antes vs Después ('title': encabezado corto, 'items': lista de exactamente 2 textos: [0]='Antes: ...', [1]='Ahora: ...').\n"
-            f"   - 'window_ui': ventana de software estilo macOS ('title': nombre de la vista/herramienta, 'subtitle': acción clave, 'items': lista de 2 o 3 etiquetas/opciones).\n"
-            f"Cada objeto en 'cards' requiere: 'start' (float), 'duration' (float), 'type', 'layout': 'fullscreen', 'title', 'subtitle', 'statValue', 'items'.\n"
-            f"Copia las cifras exactas del audio sin inventar datos.\n\n"
-            f"Transcripción con tiempos:\n{timed_transcript}"
+            f"1. 'clips': []\n"
+            f"2. 'cards': lista de {len(sentences)} escenas (una por cada frase, alternando tipos para máxima variedad visual):\n"
+            f"   - 'start': float (exactamente el segundo de inicio de esa frase)\n"
+            f"   - 'end': float (exactamente el segundo de fin de esa frase)\n"
+            f"   - 'type': elige el más representativo de lo que dice esa frase:\n"
+            f"       * 'stat': si la frase menciona una cifra, porcentaje, horas o minutos (ej: 'statValue': '90%', 'title': 'PIERDEN 5H/SEMANA').\n"
+            f"       * 'checklist': si enumera pasos o acciones (ej: 'title': 'EN 4 PASOS', 'items': ['Escribe tu idea', 'Genera voz IA', 'Subtítulos dinámicos', 'Exporta vertical']).\n"
+            f"       * 'pills': si menciona 2 o 3 conceptos/herramientas clave (ej: 'title': '3 PILARES', 'items': ['IA GENERATIVA', 'DISEÑO LIMPIO', 'RITMO RÁPIDO']).\n"
+            f"       * 'comparison': si contrasta un problema vs solución ('title': 'EL CAMBIO', 'items': ['Antes: Horas editando a mano', 'Ahora: Video listo en 3 min']).\n"
+            f"       * 'window_ui': si habla de software, automatización o configuración ('title': 'edita.red Studio', 'subtitle': 'Automatización completa', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
+            f"       * 'hero_title': para ganchos o llamados a la acción finales ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+            f"   - 'layout': 'fullscreen'\n"
+            f"   - 'title', 'subtitle', 'statValue', 'items'\n"
         )
     else:
         prompt_llm = (
             f"Eres un director de motion graphics en Remotion para videos Talking Head. "
-            f"Analiza esta transcripción con tiempos y devuelve un JSON con:\n"
-            f"1. 'cards': máximo 4 escenas editoriales en momentos clave (separadas por al menos 4 segundos). "
-            f"Tipos: 'checklist', 'pills', 'stat', 'hero_title', 'comparison', 'window_ui'. "
-            f"Incluye 'start', 'duration' (3.2 a 4.5s), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items'.\n"
-            f"2. 'clips': máximo 2 momentos sin tarjeta para ventana flotante B-roll: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
-            f"Transcripción:\n{timed_transcript}"
+            f"Analiza estas frases con tiempos exactos:\n{sentences_text}\n\n"
+            f"Devuelve un JSON con:\n"
+            f"1. 'cards': máximo 4 escenas editoriales en los momentos más importantes, usando el 'start' y 'end' exactos de la frase correspondiente "
+            f"(duración mínima 3.2s, máxima 6.0s, sin superponerse). Tipos: 'checklist', 'pills', 'stat', 'hero_title', 'comparison', 'window_ui'. "
+            f"Incluye 'start', 'end', 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items'.\n"
+            f"2. 'clips': máximo 2 momentos donde NO haya tarjeta para mostrar B-roll en ventana flotante: {{'start': float, 'duration': 2.8, 'query': '2 palabras en inglés'}}.\n"
         )
 
     chat = openai_client.chat.completions.create(
@@ -160,29 +181,38 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
     parsed = json.loads(chat.choices[0].message.content)
     raw_cards = sorted(parsed.get("cards", []), key=lambda x: float(x.get("start", 0)))
 
-    # En faceless, encadenar todas las escenas sin dejar espacios vacíos
     if modalidad == "faceless" and raw_cards:
-        chained_cards = []
-        cursor = 0.0
+        synced_cards = []
         for idx, c in enumerate(raw_cards):
-            if cursor >= total_dur - 0.5:
-                break
-            next_start = (
-                float(raw_cards[idx + 1].get("start", total_dur))
+            s_t = 0.0 if idx == 0 else float(c.get("start", 0))
+            next_s = (
+                float(raw_cards[idx + 1].get("start", total_dur + 0.6))
                 if idx + 1 < len(raw_cards)
-                else total_dur + 0.6
+                else total_dur + 0.7
             )
-            dur = max(2.6, next_start - cursor)
-            if idx == len(raw_cards) - 1:
-                dur = max(2.6, (total_dur + 0.6) - cursor)
-            c["start"] = round(cursor, 2)
-            c["duration"] = round(dur, 2)
+            e_t = max(float(c.get("end", next_s)), next_s)
+            dur = round(max(2.2, e_t - s_t), 2)
+            c["start"] = round(s_t, 2)
+            c["duration"] = dur
             c["layout"] = "fullscreen"
-            chained_cards.append(c)
-            cursor += dur
-        return chained_cards, []
+            synced_cards.append(c)
+        return synced_cards, []
 
-    return raw_cards[:4], parsed.get("clips", [])[:2]
+    clean_th_cards = []
+    last_end = 0.0
+    for c in raw_cards[:4]:
+        s_t = max(float(c.get("start", 1.0)), last_end + 0.4)
+        e_t = max(float(c.get("end", s_t + 3.8)), s_t + 3.2)
+        dur = round(min(6.0, e_t - s_t), 2)
+        if s_t >= total_dur - 1.0:
+            break
+        last_end = s_t + dur
+        c["start"] = round(s_t, 2)
+        c["duration"] = dur
+        c["layout"] = "split"
+        clean_th_cards.append(c)
+
+    return clean_th_cards, parsed.get("clips", [])[:2]
 
 
 def process_video_job(codigo: str):
@@ -201,8 +231,6 @@ def process_video_job(codigo: str):
         guion_texto = (pedido.get("guion_texto") or "").strip()
         voz_ia = (pedido.get("voz_ia") or "femenina").lower()
         target_w, target_h = (1080, 1920) if formato == "9:16" else (1920, 1080)
-
-        print(f"[{codigo}] 2. Pedido: modalidad={modalidad}, tipo_texto={tipo_texto}, formato={formato}", flush=True)
 
         with tempfile.TemporaryDirectory() as tmp:
             words = []
@@ -313,25 +341,18 @@ def process_video_job(codigo: str):
                 if not guion_texto:
                     raise ValueError("El pedido faceless no tiene guion_texto")
 
-                # Si el cliente eligió 'idea' (o escribió muy pocas palabras), redactar un guion profesional nuevo
                 should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
                 if should_expand:
-                    print(f"[{codigo}] Redactando guion viral a partir de la idea del cliente...", flush=True)
                     script_chat = openai_client.chat.completions.create(
                         model="gpt-4o-mini",
                         messages=[{
                             "role": "user",
                             "content": (
                                 f"Eres un guionista experto en Reels y TikToks educativos/virales. "
-                                f"Toma esta idea o borrador del cliente y redacta un guion listo para narrar en español "
-                                f"de entre 105 y 145 palabras (~45 a 55 segundos):\n"
-                                f"Idea del cliente: '{guion_texto}'\n\n"
-                                f"Estructura obligatoria:\n"
-                                f"1. Gancho de impacto en los primeros 3 segundos con un dato o pregunta fuerte.\n"
-                                f"2. Desarrollo estructurado en pasos numerados o 3 pilares claros.\n"
-                                f"3. Comparativa rápida del antes vs después.\n"
-                                f"4. Llamado a la acción directo al final.\n"
-                                f"Devuelve ÚNICAMENTE el texto limpio para ser leído por el locutor (sin acotaciones, ni emojis, ni títulos)."
+                                f"Toma esta idea del cliente y redacta un guion listo para narrar en español "
+                                f"de entre 105 y 140 palabras (~45 segundos), dividido en 6 a 8 oraciones claras y directas:\n"
+                                f"Idea: '{guion_texto}'\n\n"
+                                f"Devuelve ÚNICAMENTE el texto narrado limpio con buena puntuación (puntos y comas), sin títulos ni emojis."
                             )
                         }],
                     )
