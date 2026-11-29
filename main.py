@@ -204,7 +204,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) 
     sentences = group_words_into_sentences(words)
     total_dur = max((w["end"] for w in words), default=25.0)
 
-    # Si hay más de 7 frases, fusionamos pares consecutivos para cubrir SIEMPRE hasta el final del audio
+    # Agrupa frases si hay más de 7 para cubrir SIEMPRE del segundo 0 hasta el final del audio
     while len(sentences) > 7:
         merged = []
         i = 0
@@ -227,29 +227,30 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) 
     )
 
     prompt_story = (
-        f"Eres un director de arte senior de documentales animados estilo Kurzgesagt.\n"
-        f"Tienes {len(sentences)} escenas exactas que cubren TODO el video de 0s a {total_dur:.1f}s:\n"
+        f"Eres un director de arte senior de documentales animados estilo Kurzgesagt / Infografía moderna.\n"
+        f"Debes diseñar {len(sentences)} escenas visuales secuenciales que cubran el 100% de esta narración (0s a {total_dur:.1f}s):\n"
         f"{sentences_text}\n\n"
-        f"REGLAS DE RAZONAMIENTO VISUAL (OBLIGATORIAS):\n"
-        f"1. Lee con atencion el significado LITERAL de cada escena. Cada 'bgPrompt' y 'heroPrompt' debe ilustrar EXACTAMENTE lo que dice esa frase (ej: si habla de terreno plano y nivel del mar, muestra un corte transversal de tierra plana junto al mar; si habla de desagues colapsados, muestra una alcantarilla/tuberia en la calle; si habla de un plan de reconstruccion que nunca se hizo, muestra un plano arquitectonico o excavacion detenida).\n"
-        f"2. PROHIBIDO inventar objetos sin relacion con el texto (NUNCA pongas relojes si no habla de tiempo, ni escudos medicos si no habla de medicinas).\n"
-        f"3. PROHIBIDO repetir el mismo 'heroPrompt' en dos escenas distintas.\n"
-        f"4. 'bgPrompt' (en INGLES): el entorno o escenario base sin el objeto protagonista.\n"
-        f"5. 'heroPrompt' (en INGLES): UN SOLO objeto protagonista concreto y literal de esa frase que entrara animado encima.\n"
-        f"6. Solo usa 'overlayType': 'flood_waves' cuando 'bgPrompt' sea una calle o ciudad al aire libre (NUNCA sobre mesas o interiores).\n\n"
+        f"PRINCIPIOS UNIVERSALES DE COMPOSICIÓN (APLICABLES A CUALQUIER TEMÁTICA):\n"
+        f"1. FIDELIDAD SEMÁNTICA LITERAL: Analiza el tema real del guion (ciencia, negocios, historia, salud, tecnología, sociedad, etc.) y diseña cada escena representando literalmente la acción o concepto de esa frase.\n"
+        f"2. SEPARACIÓN DE CAPAS:\n"
+        f"   - 'bgPrompt' (en INGLÉS): El entorno, lugar o contexto espacial de la escena (sin incluir al sujeto/objeto principal que se moverá encima).\n"
+        f"   - 'heroPrompt' (en INGLÉS): UN SOLO sujeto u objeto protagonista recortado que entrará animado encima para dar vida a la acción.\n"
+        f"3. FACTOR HUMANO: Siempre que la frase hable de personas, impacto social, profesiones, decisiones o escalas humanas, incluye personajes humanos estilizados en diseño vectorial flat 2D de cuerpo entero o medio cuerpo como protagonista en 'heroPrompt'.\n"
+        f"4. CERO REPETICIONES Y CERO CLICHÉS: Nunca repitas el mismo 'heroPrompt' entre escenas. Nunca insertes relojes, gráficos estadísticos, barras, tortas ni texto dentro de 'bgPrompt' o 'heroPrompt'.\n"
+        f"5. EFECTOS AMBIENTALES ESTRICTOS: Usa 'weather': 'rain' ÚNICAMENTE si la frase menciona lluvia/tormenta; usa 'overlayType': 'level_gauge' ÚNICAMENTE si menciona un nivel o altura física medible; usa 'flood_waves' ÚNICAMENTE en exteriores inundados. Para cualquier otro tema, déjalos en 'none'.\n\n"
         f"Devuelve un JSON con 'scenes', lista de {len(sentences)} objetos con:\n"
         f"- 'start': float\n"
         f"- 'end': float\n"
         f"- 'bgPrompt': string en INGLES\n"
-        f"- 'heroPrompt': string en INGLES (unico en cada escena)\n"
-        f"- 'heroMotion': 'tilt_pour' (solo si vierte liquido) | 'drop_top' (cae desde arriba) | 'slide_right' (entra desde un lado) | 'pulse' (late en el centro)\n"
-        f"- 'heroX': int entre 28 y 72\n"
-        f"- 'heroY': int entre 34 y 60\n"
-        f"- 'heroScale': float entre 0.40 y 0.58\n"
-        f"- 'weather': 'rain' (SOLO si la frase habla de lluvia o tormenta) o 'none'\n"
-        f"- 'overlayType': 'level_gauge' (SOLO si habla de altura/profundidad como 'hasta los hombros'), 'flood_waves' (SOLO si habla de calles inundadas al aire libre) o 'none'\n"
-        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en espanol (ej. 'HASTA LOS HOMBROS') o ''\n"
-        f"- 'stampText': sello corto en ESPANOL MAYUSCULAS (max 3 palabras, ej. 'NUNCA SE HIZO' cuando hable de promesas incumplidas) en 1 o 2 escenas clave, o ''\n"
+        f"- 'heroPrompt': string en INGLES (único por escena)\n"
+        f"- 'heroMotion': 'tilt_pour' (inclinar/verter) | 'drop_top' (caer desde arriba con rebote) | 'slide_right' (entrar desde un lado y flotar) | 'pulse' (destacar en el centro)\n"
+        f"- 'heroX': int entre 30 y 70\n"
+        f"- 'heroY': int entre 36 y 62 (dejando libre el 25% superior para subtítulos)\n"
+        f"- 'heroScale': float entre 0.42 y 0.60\n"
+        f"- 'weather': 'rain' | 'none'\n"
+        f"- 'overlayType': 'level_gauge' | 'flood_waves' | 'none'\n"
+        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (máx 3 palabras) o ''\n"
+        f"- 'stampText': sello breve de impacto en ESPAÑOL MAYÚSCULAS (máx 3 palabras) en máximo 1 o 2 momentos clave de la historia, o ''\n"
     )
 
     chat = openai_client.chat.completions.create(
@@ -280,9 +281,9 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) 
             "imageUrl": bg_url,
             "heroUrl": hero_url,
             "heroMotion": sc.get("heroMotion", "slide_right"),
-            "heroX": int(sc.get("heroX", 52)),
-            "heroY": int(sc.get("heroY", 46)),
-            "heroScale": float(sc.get("heroScale", 0.48)),
+            "heroX": int(sc.get("heroX", 50)),
+            "heroY": int(sc.get("heroY", 48)),
+            "heroScale": float(sc.get("heroScale", 0.50)),
             "weather": sc.get("weather", "none"),
             "overlayType": sc.get("overlayType", "none"),
             "gaugeLabel": sc.get("gaugeLabel", ""),
