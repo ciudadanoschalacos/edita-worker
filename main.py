@@ -135,10 +135,10 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
 def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
     full_prompt = (
-        f"{prompt_en}. Bright cheerful flat 2D geometric vector infographic illustration, "
-        f"daylight sky blue background (#56A8F5), pastel warm colors (coral pink, mint green, sky blue, warm sand), "
-        f"crisp straight edges, solid flat color fills with zero gradients, zero painterly textures, "
-        f"STRICTLY NO signs, NO banners, NO words, NO letters, NO numbers anywhere in the image."
+        f"{prompt_en}, single cohesive narrative scene, bright cheerful flat 2D vector art style, "
+        f"daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, "
+        f"solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, "
+        f"STRICTLY NO text, NO letters, NO numbers."
     )
     img_res = openai_client.images.generate(
         model="gpt-image-1-mini",
@@ -162,22 +162,22 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         for i, s in enumerate(sentences[:7])
     )
 
-prompt_story = (
+    prompt_story = (
         f"Eres un director de arte de documentales animados narrativos estilo Kurzgesagt.\n"
-        f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
+        f"Divide esta narracion en maximo 7 escenas visuales:\n{sentences_text}\n\n"
         f"REGLAS VISUALES OBLIGATORIAS PARA 'imagePrompt':\n"
-        f"1. Describe UNA SOLA escena narrativa concreta y figurativa (ej: una calle de ciudad con casas de colores pastel y autos, un mapa costero visto desde arriba, un balde vertiendo agua sobre una bandeja metálica, un hospital rodeado de agua, o un terreno vacío con maquinaria detenida).\n"
-        f"2. PROHIBIDO dibujar gráficos estadísticos, barras, tortas (pie charts), líneas de tendencia, flechas o íconos flotantes.\n"
-        f"3. Termina SIEMPRE el 'imagePrompt' con exactamente esta frase en inglés: "
+        f"1. Describe UNA SOLA escena narrativa concreta y figurativa (ej: una calle de ciudad con casas de colores pastel y autos, un mapa costero visto desde arriba, un balde vertiendo agua sobre una bandeja metalica, un hospital rodeado de agua, o un terreno vacio con maquinaria detenida).\n"
+        f"2. PROHIBIDO dibujar graficos estadisticos, barras, tortas (pie charts), lineas de tendencia, flechas o iconos flotantes.\n"
+        f"3. Termina SIEMPRE el 'imagePrompt' con exactamente esta frase en ingles: "
         f"', single cohesive narrative scene, bright cheerful flat 2D vector art style, daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers'\n\n"
         f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
         f"- 'start': float\n"
         f"- 'end': float\n"
-        f"- 'imagePrompt': string en INGLÉS cumpliendo las 3 reglas anteriores\n"
-        f"- 'weather': 'rain' (si habla de lluvia/tormenta) o 'none'\n"
-        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de agua acumulándose o inundación) o 'none'\n"
-        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS') o ''\n"
-        f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
+        f"- 'imagePrompt': string en INGLES cumpliendo las 3 reglas anteriores\n"
+        f"- 'weather': 'rain' (si habla de lluvia o tormenta) o 'none'\n"
+        f"- 'overlayType': 'level_gauge' (si habla de altura, nivel o profundidad), 'flood_waves' (si habla de agua acumulandose o inundacion) o 'none'\n"
+        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en espanol (ej. 'HASTA LOS HOMBROS') o ''\n"
+        f"- 'stampText': opcional, sello corto en ESPANOL MAYUSCULAS (max 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
         f"- 'cameraMotion': 'zoom_in' | 'zoom_out' | 'pan_right'\n"
     )
 
@@ -197,7 +197,10 @@ prompt_story = (
 
         img_res = openai_client.images.generate(
             model="gpt-image-1-mini",
-            prompt=sc.get("imagePrompt", "Bright cheerful flat 2D geometric vector illustration of colorful pastel houses under a daylight sky blue background, crisp straight edges, zero text"),
+            prompt=sc.get(
+                "imagePrompt",
+                "A cheerful street with colorful pastel houses and trees, single cohesive narrative scene, bright cheerful flat 2D vector art style, daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers",
+            ),
             size=img_size,
             quality="low",
         )
@@ -237,22 +240,22 @@ def plan_editorial_scenes(
 
     scene_catalog = (
         "Tipos visuales disponibles (NUNCA repitas el mismo tipo dos veces seguidas):\n"
-        "1. 'line_chart': curva de crecimiento exponencial, subida de ventas, tráfico o resultados ('statValue': '+300%' o '3X', 'title': máx 3 palabras).\n"
-        "2. 'gauge_meter': velocímetro / medidor de eficiencia, rendimiento o productividad ('numericPercent': int 75-98, 'statValue': '95%', 'title': máx 3 palabras).\n"
-        "3. 'funnel_stage': embudo de conversión, captación de clientes o filtrado ('title': 'EMBUDO DE VENTAS', 'items': ['1,000 Visitas', '120 Leads', '35 Clientes']).\n"
-        "4. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': máx 3 palabras distintas del statValue).\n"
+        "1. 'line_chart': curva de crecimiento exponencial, subida de ventas, trafico o resultados ('statValue': '+300%' o '3X', 'title': max 3 palabras).\n"
+        "2. 'gauge_meter': velocimetro / medidor de eficiencia, rendimiento o productividad ('numericPercent': int 75-98, 'statValue': '95%', 'title': max 3 palabras).\n"
+        "3. 'funnel_stage': embudo de conversion, captacion de clientes o filtrado ('title': 'EMBUDO DE VENTAS', 'items': ['1,000 Visitas', '120 Leads', '35 Clientes']).\n"
+        "4. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': max 3 palabras distintas del statValue).\n"
         "5. 'clock_timer': velocidad, minutos, horas o ahorro de tiempo ('statValue': '3 MIN' o '5 HORAS', 'title': contexto de 2-3 palabras, NUNCA repitas el statValue en el title).\n"
-        "6. 'waveform_timeline': voz, audio, sincronización o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave).\n"
-        "7. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de máx 4 palabras).\n"
-        "8. 'deliverables_stack': beneficios, resultados o entregables ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
+        "6. 'waveform_timeline': voz, audio, sincronizacion o ritmo ('title': 'SINCRONIZACION IA', 'items': 3 palabras clave).\n"
+        "7. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de max 4 palabras).\n"
+        "8. 'deliverables_stack': beneficios, resultados o entregables ('title': max 3 palabras, 'items': lista de 3 items cortos).\n"
         "9. 'donut': porcentaje exacto ('numericPercent': int 1-100, 'statValue': '92%', 'title': sustantivo corto de 2-3 palabras SIN repetir el porcentaje).\n"
-        "10. 'bars': comparación de barras Antes vs Después ('title': máx 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
+        "10. 'bars': comparacion de barras Antes vs Despues ('title': max 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
         "11. 'checklist': pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
         "12. 'pills': 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
-        "13. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
-        "14. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
-        "15. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
-        "16. 'ai_illustration': SOLO cuando la frase cuente una situación, historia o escena visual donde ningún gráfico anterior encaje ('title': máx 3 palabras en español, 'imagePrompt': descripción visual detallada en INGLÉS de la escena sin texto; máximo 3 por video).\n"
+        "13. 'comparison': contraste Antes vs Despues ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
+        "14. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatizacion IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtitulos']).\n"
+        "15. 'hero_title': ganchos o llamados a la accion ('title': max 4 palabras MAYUSCULAS, 'subtitle': frase cursiva max 5 palabras).\n"
+        "16. 'ai_illustration': SOLO cuando la frase cuente una situacion, historia o escena visual donde ningun grafico anterior encaje ('title': max 3 palabras en espanol, 'imagePrompt': descripcion visual detallada en INGLES de la escena narrativa sin texto ni graficos; maximo 3 por video).\n"
     )
 
     if modalidad == "faceless":
@@ -260,7 +263,7 @@ def plan_editorial_scenes(
             f"Eres un director de arte senior en Remotion. El audio dura {total_dur:.1f}s y tiene {len(sentences)} frases exactas:\n"
             f"{sentences_text}\n\n"
             f"{scene_catalog}\n"
-            f"TAREA: Crea UNA escena visual en 'cards' por cada Frase para cubrir TODO el video sin huecos vacíos.\n"
+            f"TAREA: Crea UNA escena visual en 'cards' por cada Frase para cubrir TODO el video sin huecos vacios.\n"
             f"Devuelve un JSON con:\n"
             f"1. 'clips': []\n"
             f"2. 'cards': lista de {len(sentences)} escenas (una por frase, alternando 'surface': 'dark' y 'light' para contraste visual):\n"
@@ -268,23 +271,23 @@ def plan_editorial_scenes(
             f"   - 'end': float (fin exacto de esa frase)\n"
             f"   - 'theme': SOLO uno de estos 4 valores exactos: 'urgent' | 'growth' | 'tech' | 'creative'\n"
             f"   - 'surface': 'dark' | 'light' (usa 'dark' en coin_badge, clock_timer, waveform_timeline, typewriter_box y hero_title; usa 'light' en checklist, window_ui, deliverables_stack o pills)\n"
-            f"   - 'type': uno de los 16 tipos del catálogo (distinto al de la frase anterior)\n"
+            f"   - 'type': uno de los 16 tipos del catalogo (distinto al de la frase anterior)\n"
             f"   - 'layout': 'fullscreen'\n"
             f"   - 'title', 'subtitle', 'statValue', 'numericPercent', 'items', 'imagePrompt'\n"
         )
     else:
         prompt_llm = (
-            f"Eres un director de edición para videos Talking Head (persona hablando a cámara).\n"
+            f"Eres un director de edicion para videos Talking Head (persona hablando a camara).\n"
             f"Frases con tiempos:\n{sentences_text}\n\n"
             f"REGLAS ESTRICTAS PARA TALKING HEAD:\n"
-            f"1. NUNCA inventes porcentajes, estadísticas ni métricas (prohibido usar '92%', '95%', 'donut', 'gauge_meter', 'line_chart' o 'funnel_stage' si el hablante no dijo un porcentaje literal).\n"
-            f"2. Elige máximo 3 momentos clave de la historia y usa SOLO tipos narrativos fieles al audio: "
-            f"'ai_illustration' (máximo 2 por video, ideal cuando narra una acción, lugar o anécdota visual; incluye 'imagePrompt' en INGLÉS sin texto y 'title' corto en español), "
-            f"'hero_title' (idea o lugar clave), 'checklist' (si enumera acciones o tareas que hizo), 'pills' (2-3 conceptos), 'comparison' (antes vs después) o 'clock_timer' (SOLO si dice una hora o duración exacta, copiando la hora literal como '10:00 AM' o '5:00 PM').\n"
+            f"1. NUNCA inventes porcentajes, estadisticas ni metricas (prohibido usar '92%', '95%', 'donut', 'gauge_meter', 'line_chart' o 'funnel_stage' si el hablante no dijo un porcentaje literal).\n"
+            f"2. Elige maximo 3 momentos clave de la historia y usa SOLO tipos narrativos fieles al audio: "
+            f"'ai_illustration' (maximo 2 por video, ideal cuando narra una accion, lugar o anécdota visual; incluye 'imagePrompt' en INGLES sin texto ni graficos y 'title' corto en espanol), "
+            f"'hero_title' (idea o lugar clave), 'checklist' (si enumera acciones o tareas que hizo), 'pills' (2-3 conceptos), 'comparison' (antes vs despues) o 'clock_timer' (SOLO si dice una hora o duracion exacta, copiando la hora literal como '10:00 AM' o '5:00 PM').\n"
             f"Devuelve un JSON con:\n"
-            f"1. 'cards': máximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
+            f"1. 'cards': maximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
             f"Incluye 'start', 'end', 'theme' ('tech'|'growth'|'creative'), 'surface' ('dark'|'light'), 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items', 'imagePrompt'.\n"
-            f"2. 'clips': máximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en inglés'}}.\n"
+            f"2. 'clips': maximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en ingles'}}.\n"
         )
 
     chat = openai_client.chat.completions.create(
@@ -521,10 +524,10 @@ def process_video_job(codigo: str):
                             "role": "user",
                             "content": (
                                 f"Eres un guionista experto en Reels y TikToks educativos/virales. "
-                                f"Toma esta idea del cliente y redacta un guion listo para narrar en español "
+                                f"Toma esta idea del cliente y redacta un guion listo para narrar en espanol "
                                 f"de entre 105 y 140 palabras (~45 segundos), dividido en 6 a 8 oraciones claras y directas:\n"
                                 f"Idea: '{guion_texto}'\n\n"
-                                f"Devuelve ÚNICAMENTE el texto narrado limpio con buena puntuación (puntos y comas), sin títulos ni emojis."
+                                f"Devuelve UNICAMENTE el texto narrado limpio con buena puntuacion (puntos y comas), sin titulos ni emojis."
                             )
                         }],
                     )
