@@ -203,31 +203,53 @@ def _render_layered_pair(codigo: str, idx: int, sc: dict, img_size: str) -> tupl
 def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) -> list[dict]:
     sentences = group_words_into_sentences(words)
     total_dur = max((w["end"] for w in words), default=25.0)
+
+    # Si hay más de 7 frases, fusionamos pares consecutivos para cubrir SIEMPRE hasta el final del audio
+    while len(sentences) > 7:
+        merged = []
+        i = 0
+        while i < len(sentences):
+            if i + 1 < len(sentences) and len(merged) + (len(sentences) - i) > 7:
+                merged.append({
+                    "start": sentences[i]["start"],
+                    "end": sentences[i + 1]["end"],
+                    "text": f"{sentences[i]['text']} {sentences[i + 1]['text']}",
+                })
+                i += 2
+            else:
+                merged.append(sentences[i])
+                i += 1
+        sentences = merged
+
     sentences_text = "\n".join(
         f"Escena {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
-        for i, s in enumerate(sentences[:6])
+        for i, s in enumerate(sentences)
     )
 
     prompt_story = (
-        f"Eres un director de arte de documentales animados estilo Kurzgesagt / Motion Graphics 2D por capas.\n"
-        f"Divide esta narracion en maximo 6 escenas visuales:\n{sentences_text}\n\n"
-        f"Cada escena tiene DOS CAPAS SEPARADAS que Remotion animara por separado:\n"
-        f"1. 'bgPrompt' (en INGLES): el escenario base o entorno (ej. una bandeja metalica is黑metrica con casitas pastel sobre una mesa de madera, una ciudad costera bajo cielo azul claro #56A8F5, un hospital con arboles, o un terreno de obra). NO incluyas aqui el objeto que se mueve.\n"
-        f"2. 'heroPrompt' (en INGLES): UN SOLO objeto protagonista recortado que entrara y se movera sobre el fondo (ej. 'a bright red bucket tilted pouring a stream of blue water', 'a dark grey storm cloud', 'a construction crane', 'a golden clock', 'a medical cross shield').\n"
-        f"PROHIBIDO pedir graficos estadisticos, barras, tortas o texto en ambos prompts.\n\n"
-        f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
+        f"Eres un director de arte senior de documentales animados estilo Kurzgesagt.\n"
+        f"Tienes {len(sentences)} escenas exactas que cubren TODO el video de 0s a {total_dur:.1f}s:\n"
+        f"{sentences_text}\n\n"
+        f"REGLAS DE RAZONAMIENTO VISUAL (OBLIGATORIAS):\n"
+        f"1. Lee con atencion el significado LITERAL de cada escena. Cada 'bgPrompt' y 'heroPrompt' debe ilustrar EXACTAMENTE lo que dice esa frase (ej: si habla de terreno plano y nivel del mar, muestra un corte transversal de tierra plana junto al mar; si habla de desagues colapsados, muestra una alcantarilla/tuberia en la calle; si habla de un plan de reconstruccion que nunca se hizo, muestra un plano arquitectonico o excavacion detenida).\n"
+        f"2. PROHIBIDO inventar objetos sin relacion con el texto (NUNCA pongas relojes si no habla de tiempo, ni escudos medicos si no habla de medicinas).\n"
+        f"3. PROHIBIDO repetir el mismo 'heroPrompt' en dos escenas distintas.\n"
+        f"4. 'bgPrompt' (en INGLES): el entorno o escenario base sin el objeto protagonista.\n"
+        f"5. 'heroPrompt' (en INGLES): UN SOLO objeto protagonista concreto y literal de esa frase que entrara animado encima.\n"
+        f"6. Solo usa 'overlayType': 'flood_waves' cuando 'bgPrompt' sea una calle o ciudad al aire libre (NUNCA sobre mesas o interiores).\n\n"
+        f"Devuelve un JSON con 'scenes', lista de {len(sentences)} objetos con:\n"
         f"- 'start': float\n"
         f"- 'end': float\n"
         f"- 'bgPrompt': string en INGLES\n"
-        f"- 'heroPrompt': string en INGLES (un solo objeto concreto)\n"
-        f"- 'heroMotion': 'tilt_pour' (entra desde la derecha y se inclina vertiendo) | 'drop_top' (cae con rebote desde arriba) | 'slide_right' (entra desde la derecha y flota) | 'pulse' (late en el centro)\n"
-        f"- 'heroX': int entre 25 y 75 (posicion horizontal % del objeto)\n"
-        f"- 'heroY': int entre 32 y 62 (posicion vertical % del objeto, dejando libre el 25% superior para subtitulos)\n"
-        f"- 'heroScale': float entre 0.42 y 0.65 (tamano relativo del objeto)\n"
-        f"- 'weather': 'rain' (si habla de lluvia o tormenta) o 'none'\n"
-        f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de agua subiendo o inundacion) o 'none'\n"
+        f"- 'heroPrompt': string en INGLES (unico en cada escena)\n"
+        f"- 'heroMotion': 'tilt_pour' (solo si vierte liquido) | 'drop_top' (cae desde arriba) | 'slide_right' (entra desde un lado) | 'pulse' (late en el centro)\n"
+        f"- 'heroX': int entre 28 y 72\n"
+        f"- 'heroY': int entre 34 y 60\n"
+        f"- 'heroScale': float entre 0.40 y 0.58\n"
+        f"- 'weather': 'rain' (SOLO si la frase habla de lluvia o tormenta) o 'none'\n"
+        f"- 'overlayType': 'level_gauge' (SOLO si habla de altura/profundidad como 'hasta los hombros'), 'flood_waves' (SOLO si habla de calles inundadas al aire libre) o 'none'\n"
         f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en espanol (ej. 'HASTA LOS HOMBROS') o ''\n"
-        f"- 'stampText': opcional, sello corto en ESPANOL MAYUSCULAS (max 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
+        f"- 'stampText': sello corto en ESPANOL MAYUSCULAS (max 3 palabras, ej. 'NUNCA SE HIZO' cuando hable de promesas incumplidas) en 1 o 2 escenas clave, o ''\n"
     )
 
     chat = openai_client.chat.completions.create(
@@ -235,7 +257,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) 
         response_format={"type": "json_object"},
         messages=[{"role": "user", "content": prompt_story}],
     )
-    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:6]
+    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:len(sentences)]
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -259,8 +281,8 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str) 
             "heroUrl": hero_url,
             "heroMotion": sc.get("heroMotion", "slide_right"),
             "heroX": int(sc.get("heroX", 52)),
-            "heroY": int(sc.get("heroY", 45)),
-            "heroScale": float(sc.get("heroScale", 0.52)),
+            "heroY": int(sc.get("heroY", 46)),
+            "heroScale": float(sc.get("heroScale", 0.48)),
             "weather": sc.get("weather", "none"),
             "overlayType": sc.get("overlayType", "none"),
             "gaugeLabel": sc.get("gaugeLabel", ""),
