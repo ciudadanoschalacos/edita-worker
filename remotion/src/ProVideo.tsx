@@ -18,7 +18,7 @@ export interface WordItem {
 export interface CardItem {
   start: number;
   duration?: number;
-  type?: 'checklist' | 'pills' | 'stat' | 'hero_title' | 'card';
+  type?: 'checklist' | 'pills' | 'stat' | 'hero_title' | 'comparison' | 'window_ui' | 'card';
   layout?: 'split' | 'fullscreen';
   title: string;
   subtitle?: string;
@@ -43,12 +43,11 @@ export interface ProVideoProps {
   brolls: BrollItem[];
 }
 
-// Fondo editorial con cuadrícula de puntos (estética agencia/Claude)
 const EditorialBackdrop: React.FC<{ frame: number; variant?: 'dark' | 'light' }> = ({
   frame,
   variant = 'dark',
 }) => {
-  const offset = (frame * 0.4) % 32;
+  const offset = (frame * 0.45) % 32;
   const isLight = variant === 'light';
 
   return (
@@ -88,7 +87,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
   const { fps } = useVideoConfig();
 
   const isFaceless = modalidad === 'faceless' || !videoUrl;
-  const syncShift = isFaceless ? 0.04 : 0.16;
+  const syncShift = isFaceless ? 0.03 : 0.16;
   const currentTime = Math.max(0, frame / fps - syncShift);
   const isVertical = formato === '9:16';
 
@@ -97,21 +96,20 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     extrapolateRight: 'clamp',
   });
 
-  // Escena gráfica activa
-  const activeCard = cards.find((c) => {
-    const dur = c.duration || 3.2;
-    return currentTime >= c.start && currentTime <= c.start + dur;
-  });
+  const activeCard =
+    cards.find((c) => {
+      const dur = c.duration || 3.4;
+      return currentTime >= c.start && currentTime <= c.start + dur;
+    }) || (isFaceless && cards.length > 0 ? cards[cards.length - 1] : undefined);
 
-  // B-Roll activo (solo si no hay tarjeta gráfica encima)
-  const activeBroll = !activeCard
-    ? brolls.find((b) => {
-        const dur = b.duration || 3.0;
-        return currentTime >= b.start && currentTime <= b.start + dur;
-      })
-    : undefined;
+  const activeBroll =
+    !isFaceless && !activeCard
+      ? brolls.find((b) => {
+          const dur = b.duration || 2.8;
+          return currentTime >= b.start && currentTime <= b.start + dur;
+        })
+      : undefined;
 
-  // Determinar si estamos en modo Split-Screen (Talking Head con tarjeta arriba) o Fullscreen
   const isSplitMode =
     !isFaceless && Boolean(activeCard) && (activeCard?.layout || 'split') === 'split';
 
@@ -125,7 +123,6 @@ export const ProVideo: React.FC<ProVideoProps> = ({
 
   const baseZoom = 1 + 0.025 * Math.sin((currentTime * Math.PI) / 6);
 
-  // Subtítulos en bloques de 3 palabras
   const activeIdx = words.findIndex(
     (w) => currentTime >= w.start && currentTime <= w.end + 0.22
   );
@@ -138,12 +135,11 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     return /\d|%|\+|\$|S\//.test(clean) || clean.length >= 8;
   };
 
-  // Renderizado de la escena gráfica editorial (Checklists, Píldoras, Títulos, Stats)
   const renderEditorialStage = (card: CardItem, fullScreen: boolean) => {
-    const dur = card.duration || 3.2;
+    const dur = card.duration || 3.4;
     const localFrame = Math.max(0, Math.round((currentTime - card.start) * fps));
     const enter = spring({ frame: localFrame, fps, config: { damping: 14, stiffness: 150 } });
-    const exit = interpolate(currentTime - card.start, [dur - 0.35, dur], [1, 0], {
+    const exit = interpolate(currentTime - card.start, [dur - 0.3, dur], [1, 0], {
       extrapolateLeft: 'clamp',
       extrapolateRight: 'clamp',
     });
@@ -151,7 +147,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     const cType = card.type || 'hero_title';
     const items = card.items || [];
 
-    // 1. CHECKLIST EN TARJETA BLANCA (Estilo "EN 4 PASOS")
+    // 1. CHECKLIST EN TARJETA BLANCA
     if (cType === 'checklist' && items.length > 0) {
       return (
         <div
@@ -181,7 +177,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: fullScreen ? 16 : 10 }}>
             {items.slice(0, 4).map((item, idx) => {
-              const checkStartFrame = idx * Math.round(fps * 0.45);
+              const checkStartFrame = idx * Math.round(fps * 0.42);
               const isChecked = localFrame >= checkStartFrame;
               const checkSpring = spring({
                 frame: Math.max(0, localFrame - checkStartFrame),
@@ -197,8 +193,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     alignItems: 'center',
                     gap: 16,
                     paddingBottom: idx < items.length - 1 ? (fullScreen ? 14 : 8) : 0,
-                    borderBottom:
-                      idx < items.length - 1 ? '1px solid #e2e8f0' : 'none',
+                    borderBottom: idx < items.length - 1 ? '1px solid #e2e8f0' : 'none',
                   }}
                 >
                   <div
@@ -225,7 +220,6 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                       color: '#0f172a',
                       fontWeight: 800,
                       fontSize: fullScreen ? (isVertical ? 32 : 24) : isVertical ? 25 : 20,
-                      letterSpacing: -0.3,
                     }}
                   >
                     {item}
@@ -238,7 +232,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 2. PÍLDORAS DE CATEGORÍAS CON PUNTO ROJO (Estilo "• BRUTOS • REFERENCIAS • EXPORTADOS")
+    // 2. PÍLDORAS CON PUNTO ROJO
     if (cType === 'pills' && items.length > 0) {
       return (
         <div
@@ -264,14 +258,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
           >
             {card.title}
           </div>
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'center',
-              gap: 14,
-            }}
-          >
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
             {items.slice(0, 3).map((pill, idx) => {
               const pSpring = spring({
                 frame: Math.max(0, localFrame - idx * 5),
@@ -291,9 +278,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
                     gap: 10,
                     boxShadow: '0 14px 35px rgba(0,0,0,0.45)',
                     opacity: pSpring,
-                    transform: `translateY(${(1 - pSpring) * 22}px) scale(${
-                      0.9 + 0.1 * pSpring
-                    })`,
+                    transform: `translateY(${(1 - pSpring) * 22}px) scale(${0.9 + 0.1 * pSpring})`,
                   }}
                 >
                   <span
@@ -323,7 +308,192 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 3. DATO NUMÉRICO GIGANTE (STAT)
+    // 3. VENTANA MACOS INTERACTIVA CON CURSOR (WINDOW_UI)
+    if (cType === 'window_ui') {
+      const cursorMove = spring({
+        frame: Math.max(0, localFrame - 8),
+        fps,
+        config: { damping: 16, stiffness: 120 },
+      });
+      return (
+        <div
+          style={{
+            transform: `translateY(${(1 - enter) * 32}px) scale(${0.92 + 0.08 * enter})`,
+            opacity: enter * exit,
+            backgroundColor: '#fafaf9',
+            borderRadius: 24,
+            width: isVertical ? '85%' : '58%',
+            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.72)',
+            overflow: 'hidden',
+            border: '1px solid rgba(255,255,255,0.4)',
+            position: 'relative',
+          }}
+        >
+          {/* Barra superior macOS */}
+          <div
+            style={{
+              backgroundColor: '#f4f4f5',
+              padding: '14px 20px',
+              borderBottom: '1px solid #e4e4e7',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#ef4444' }} />
+            <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#f59e0b' }} />
+            <span style={{ width: 12, height: 12, borderRadius: 99, backgroundColor: '#22c55e' }} />
+            <span
+              style={{
+                marginLeft: 12,
+                fontWeight: 800,
+                fontSize: 18,
+                color: '#18181b',
+              }}
+            >
+              {card.title}
+            </span>
+          </div>
+          <div style={{ padding: fullScreen ? '28px 32px' : '20px 24px' }}>
+            {card.subtitle && (
+              <div
+                style={{
+                  fontSize: fullScreen ? 28 : 22,
+                  fontWeight: 800,
+                  color: '#09090b',
+                  marginBottom: 16,
+                }}
+              >
+                {card.subtitle}
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {(items.length > 0 ? items : ['Automatización IA', 'Render Remotion']).slice(0, 3).map((row, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    backgroundColor: idx === 1 ? '#fef2f2' : '#ffffff',
+                    border: idx === 1 ? '2px solid #e11d48' : '1px solid #e4e4e7',
+                    borderRadius: 14,
+                    padding: '14px 18px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <span style={{ fontWeight: 800, fontSize: fullScreen ? 24 : 19, color: '#18181b' }}>
+                    {row}
+                  </span>
+                  <span
+                    style={{
+                      width: 38,
+                      height: 22,
+                      borderRadius: 99,
+                      backgroundColor: idx <= 1 ? '#2563eb' : '#d4d4d8',
+                      position: 'relative',
+                      display: 'inline-block',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 99,
+                        backgroundColor: '#ffffff',
+                        position: 'absolute',
+                        top: 3,
+                        left: idx <= 1 ? 19 : 3,
+                      }}
+                    />
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+          {/* Cursor SVG animado */}
+          <svg
+            width="34"
+            height="34"
+            viewBox="0 0 24 24"
+            style={{
+              position: 'absolute',
+              right: `${28 - cursorMove * 10}%`,
+              bottom: `${18 + cursorMove * 18}%`,
+              filter: 'drop-shadow(0 4px 8px rgba(0,0,0,0.35))',
+            }}
+          >
+            <path
+              d="M5.5 3.21V20.8c0 .45.54.67.85.35l4.86-4.86a.5.5 0 0 1 .35-.15h6.87a.5.5 0 0 0 .35-.85L6.35 2.85a.5.5 0 0 0-.85.35Z"
+              fill="#09090b"
+              stroke="#ffffff"
+              strokeWidth="1.8"
+            />
+          </svg>
+        </div>
+      );
+    }
+
+    // 4. COMPARATIVA ANTES VS DESPUÉS (COMPARISON)
+    if (cType === 'comparison' && items.length >= 2) {
+      return (
+        <div
+          style={{
+            width: isVertical ? '86%' : '62%',
+            opacity: enter * exit,
+            transform: `scale(${0.92 + 0.08 * enter})`,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 18,
+          }}
+        >
+          <div
+            style={{
+              fontFamily: 'Impact, "Arial Black", sans-serif',
+              fontSize: fullScreen ? (isVertical ? 60 : 46) : 40,
+              color: '#ffffff',
+              textAlign: 'center',
+              textTransform: 'uppercase',
+            }}
+          >
+            {card.title}
+          </div>
+          <div
+            style={{
+              backgroundColor: 'rgba(24, 24, 27, 0.92)',
+              border: '2px solid rgba(244, 63, 94, 0.55)',
+              borderRadius: 22,
+              padding: '22px 26px',
+              transform: 'rotate(-1.5deg)',
+            }}
+          >
+            <div style={{ color: '#fb7185', fontWeight: 900, fontSize: 18, marginBottom: 6 }}>
+              ✕ ANTES
+            </div>
+            <div style={{ color: '#e4e4e7', fontWeight: 700, fontSize: fullScreen ? 28 : 22 }}>
+              {items[0].replace(/^antes:\s*/i, '')}
+            </div>
+          </div>
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: 22,
+              padding: '24px 26px',
+              transform: 'rotate(1.2deg)',
+              boxShadow: '0 22px 55px rgba(0,0,0,0.6)',
+            }}
+          >
+            <div style={{ color: '#16a34a', fontWeight: 900, fontSize: 18, marginBottom: 6 }}>
+              ✓ CON IA + REMOTION
+            </div>
+            <div style={{ color: '#09090b', fontWeight: 900, fontSize: fullScreen ? 30 : 23 }}>
+              {items[1].replace(/^ahora:\s*/i, '')}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // 5. DATO NUMÉRICO GIGANTE (STAT)
     if (cType === 'stat' && card.statValue) {
       return (
         <div
@@ -366,7 +536,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
       );
     }
 
-    // 4. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO CURSIVA (HERO TITLE)
+    // 6. TÍTULO EDITORIAL CONDENSADO + SUBTÍTULO CURSIVA (HERO TITLE)
     return (
       <div
         style={{
@@ -429,35 +599,10 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
       }}
     >
-      {/* Audio pista independiente en modo Faceless */}
       {isFaceless && audioUrl && <Audio src={audioUrl} />}
 
-      {/* Fondo editorial cuadriculado (visible en Faceless o cuando hay escena gráfica) */}
       {(isFaceless || activeCard) && <EditorialBackdrop frame={frame} variant="dark" />}
 
-      {/* B-Roll a pantalla completa en modo Faceless */}
-      {isFaceless && activeBroll && (
-        <AbsoluteFill>
-          <OffthreadVideo
-            src={activeBroll.url}
-            muted
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transform: `scale(${baseZoom + 0.04})`,
-            }}
-          />
-          <AbsoluteFill
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(9,9,11,0.5) 0%, rgba(9,9,11,0.2) 45%, rgba(9,9,11,0.82) 100%)',
-            }}
-          />
-        </AbsoluteFill>
-      )}
-
-      {/* Video Principal (Talking Head): pantalla completa o marco redondeado inferior en Split-Screen */}
       {!isFaceless && videoUrl && (
         <div
           style={{
@@ -506,7 +651,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         />
       </div>
 
-      {/* B-Roll en ventana flotante (solo en Talking Head cuando no hay escena gráfica) */}
+      {/* B-Roll en ventana flotante (solo Talking Head) */}
       {!isFaceless && activeBroll && !activeCard && (() => {
         const localFrame = Math.max(0, Math.round((currentTime - activeBroll.start) * fps));
         const pop = spring({ frame: localFrame, fps, config: { damping: 14, stiffness: 155 } });
@@ -535,7 +680,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         );
       })()}
 
-      {/* Escenario Editorial (Mitad superior en Split-Screen o Pantalla Completa) */}
+      {/* Escenario Editorial */}
       {activeCard && (
         <div
           style={{
@@ -547,6 +692,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            paddingBottom: isFaceless && isVertical ? 140 : 0,
             zIndex: 30,
           }}
         >
@@ -554,15 +700,15 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         </div>
       )}
 
-      {/* Subtítulos Dinámicos Limpios con Subrayado / Énfasis */}
+      {/* Subtítulos Dinámicos Limpios con Subrayado */}
       {currentChunk.length > 0 && (
         <div
           style={{
             position: 'absolute',
             bottom: isFaceless
               ? isVertical
-                ? 250
-                : 85
+                ? 210
+                : 75
               : isSplitMode
               ? isVertical
                 ? '49%'
