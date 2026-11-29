@@ -136,7 +136,7 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
     full_prompt = (
         f"{prompt_en}. Flat 2D vector editorial illustration, Kurzgesagt style, "
-        f"clean bold geometric shapes, vibrant colors, NO text, NO letters, NO numbers inside the image."
+        f"clean bold geometric shapes, vibrant colors, STRICTLY NO signs, NO banners, NO text, NO letters, NO numbers inside the image."
     )
     img_res = openai_client.images.generate(
         model="gpt-image-1-mini",
@@ -160,7 +160,7 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         for i, s in enumerate(sentences[:7])
     )
 
-prompt_story = (
+    prompt_story = (
         f"Eres un director de arte de documentales animados estilo Kurzgesagt / Infografía vectorial 2D.\n"
         f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
         f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
@@ -169,7 +169,7 @@ prompt_story = (
         f"- 'imagePrompt': descripción en INGLÉS en estilo 'flat 2D vector illustration, Kurzgesagt editorial documentary style, bold clean geometric shapes, rich colors, STRICTLY NO signs, NO banners, NO words, NO letters, NO numbers anywhere in the scene'\n"
         f"- 'weather': 'rain' (si habla de lluvia/tormenta) o 'none'\n"
         f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de agua acumulándose o inundación) o 'none'\n"
-        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS')\n"
+        f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS') o ''\n"
         f"- 'stampText': opcional, sello corto en ESPAÑOL MAYÚSCULAS (máx 3 palabras, ej. 'NUNCA SE HIZO' o 'ALERTA ROJA') solo en 1 o 2 escenas clave, o ''\n"
         f"- 'cameraMotion': 'zoom_in' | 'zoom_out' | 'pan_right'\n"
     )
@@ -202,7 +202,7 @@ prompt_story = (
         )
         public_img_url = supabase.storage.from_("videos-editados").get_public_url(storage_path)
 
-final_scenes.append({
+        final_scenes.append({
             "start": round(s_t, 2),
             "duration": dur,
             "imageUrl": public_img_url,
