@@ -292,8 +292,8 @@ export const ProVideo: React.FC<ProVideoProps> = ({
     if (cType === 'bars') {
       const leftLabel = items[0] || 'Antes';
       const rightLabel = items[1] || 'Con IA';
-      const bar1Height = interpolate(enter, [0, 1], [10, 110]);
-      const bar2Height = interpolate(enter, [0, 1], [10, 260]);
+      const bar1Height = interpolate(enter, [0, 1], [10, 95]);
+      const bar2Height = interpolate(enter, [0, 1], [10, 205]);
 
       return (
         <div
@@ -325,7 +325,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
               alignItems: 'flex-end',
               justifyContent: 'center',
               gap: 44,
-              height: 290,
+              height: 310,
               padding: '20px 32px',
               backgroundColor: light ? '#ffffff' : 'rgba(24,24,27,0.88)',
               borderRadius: 28,
@@ -683,7 +683,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             <div style={{ color: '#fb7185', fontWeight: 900, fontSize: 18, marginBottom: 6 }}>
               ✕ ANTES
             </div>
-            <div style={{ color: '#f4f4f5', fontWeight: 700, fontSize: fullScreen ? 28 : 22 }}>
+            <div style={{ color: '#f4f4f5', fontWeight: 800, fontSize: fullScreen ? 36 : 26 }}>
               {items[0].replace(/^antes:\s*/i, '')}
             </div>
           </div>
@@ -701,7 +701,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             <div style={{ color: '#16a34a', fontWeight: 900, fontSize: 18, marginBottom: 6 }}>
               ✓ CON IA + REMOTION
             </div>
-            <div style={{ color: '#09090b', fontWeight: 900, fontSize: fullScreen ? 30 : 23 }}>
+            <div style={{ color: '#09090b', fontWeight: 900, fontSize: fullScreen ? 38 : 28 }}>
               {items[1].replace(/^ahora:\s*/i, '')}
             </div>
           </div>
@@ -912,7 +912,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
             justifyContent: 'center',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 18,
             zIndex: 45,
           }}
         >
