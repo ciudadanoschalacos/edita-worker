@@ -158,7 +158,7 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         })
       : undefined;
 
-  const palette = THEME_PALETTES[activeCard?.theme || 'tech'];
+const palette = THEME_PALETTES[activeCard?.theme as keyof typeof THEME_PALETTES] || THEME_PALETTES.tech;
   const isLightScene = Boolean(activeCard) && activeCard?.surface === 'light';
 
   const isSplitMode =
