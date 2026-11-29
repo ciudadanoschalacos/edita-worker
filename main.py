@@ -162,13 +162,18 @@ def generate_story_scenes_and_images(codigo: str, words: list[dict], formato: st
         for i, s in enumerate(sentences[:7])
     )
 
-    prompt_story = (
-        f"Eres un director de arte de infografías animadas estilo Kurzgesagt / Infografía vectorial 2D alegre.\n"
+prompt_story = (
+        f"Eres un director de arte de documentales animados narrativos estilo Kurzgesagt.\n"
         f"Divide esta narración en máximo 7 escenas visuales:\n{sentences_text}\n\n"
+        f"REGLAS VISUALES OBLIGATORIAS PARA 'imagePrompt':\n"
+        f"1. Describe UNA SOLA escena narrativa concreta y figurativa (ej: una calle de ciudad con casas de colores pastel y autos, un mapa costero visto desde arriba, un balde vertiendo agua sobre una bandeja metálica, un hospital rodeado de agua, o un terreno vacío con maquinaria detenida).\n"
+        f"2. PROHIBIDO dibujar gráficos estadísticos, barras, tortas (pie charts), líneas de tendencia, flechas o íconos flotantes.\n"
+        f"3. Termina SIEMPRE el 'imagePrompt' con exactamente esta frase en inglés: "
+        f"', single cohesive narrative scene, bright cheerful flat 2D vector art style, daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers'\n\n"
         f"Devuelve un JSON con 'scenes', lista de objetos con:\n"
         f"- 'start': float\n"
         f"- 'end': float\n"
-        f"- 'imagePrompt': descripción en INGLÉS usando SIEMPRE este estilo exacto: 'bright cheerful flat 2D geometric vector infographic illustration, daylight sky blue background (#56A8F5), pastel warm colors (coral pink, mint green, sky blue, warm sand), crisp straight edges, solid flat color fills with zero gradients, zero painterly brush textures, zero raindrops drawn in the image, NO text, NO letters, NO numbers, NO labels anywhere'\n"
+        f"- 'imagePrompt': string en INGLÉS cumpliendo las 3 reglas anteriores\n"
         f"- 'weather': 'rain' (si habla de lluvia/tormenta) o 'none'\n"
         f"- 'overlayType': 'level_gauge' (si habla de altura/nivel/profundidad), 'flood_waves' (si habla de agua acumulándose o inundación) o 'none'\n"
         f"- 'gaugeLabel': si overlayType es 'level_gauge', etiqueta corta en español (ej. 'HASTA LOS HOMBROS') o ''\n"
