@@ -144,20 +144,23 @@ def plan_editorial_scenes(full_text: str, words: list[dict], modalidad: str) -> 
         for i, s in enumerate(sentences)
     )
 
-    scene_catalog = (
+scene_catalog = (
         "Tipos visuales disponibles (NUNCA repitas el mismo tipo dos veces seguidas):\n"
-        "1. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': máx 3 palabras distintas del statValue).\n"
-        "2. 'clock_timer': velocidad, minutos, horas o ahorro de tiempo ('statValue': '3 MIN' o '5 HORAS', 'title': contexto de 2-3 palabras, NUNCA repitas el statValue en el title).\n"
-        "3. 'waveform_timeline': voz, audio, sincronización o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave).\n"
-        "4. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de máx 4 palabras).\n"
-        "5. 'deliverables_stack': beneficios, resultados o entregables ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
-        "6. 'donut': porcentaje exacto ('numericPercent': int 1-100, 'statValue': '92%', 'title': sustantivo corto de 2-3 palabras SIN repetir el porcentaje, ej. 'VENTAS PERDIDAS').\n"
-        "7. 'bars': crecimiento o multiplicación ('title': máx 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
-        "8. 'checklist': pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
-        "9. 'pills': 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
-        "10. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
-        "11. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
-        "12. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
+        "1. 'line_chart': curva de crecimiento exponencial, subida de ventas, tráfico o resultados ('statValue': '+300%' o '3X', 'title': máx 3 palabras).\n"
+        "2. 'gauge_meter': velocímetro / medidor de eficiencia, rendimiento o productividad ('numericPercent': int 75-98, 'statValue': '95%', 'title': máx 3 palabras).\n"
+        "3. 'funnel_stage': embudo de conversión, captación de clientes o filtrado ('title': 'EMBUDO DE VENTAS', 'items': ['1,000 Visitas', '120 Leads', '35 Clientes']).\n"
+        "4. 'coin_badge': dinero, precios, soles o rentabilidad ('statValue': 'S/ 24', 'title': máx 3 palabras distintas del statValue).\n"
+        "5. 'clock_timer': velocidad, minutos, horas o ahorro de tiempo ('statValue': '3 MIN' o '5 HORAS', 'title': contexto de 2-3 palabras, NUNCA repitas el statValue en el title).\n"
+        "6. 'waveform_timeline': voz, audio, sincronización o ritmo ('title': 'SINCRONIZACIÓN IA', 'items': 3 palabras clave).\n"
+        "7. 'typewriter_box': escribir idea, prompt, comando o guion ('title': 'TU IDEA', 'subtitle': frase corta de máx 4 palabras).\n"
+        "8. 'deliverables_stack': beneficios, resultados o entregables ('title': máx 3 palabras, 'items': lista de 3 ítems cortos).\n"
+        "9. 'donut': porcentaje exacto ('numericPercent': int 1-100, 'statValue': '92%', 'title': sustantivo corto de 2-3 palabras SIN repetir el porcentaje).\n"
+        "10. 'bars': comparación de barras Antes vs Después ('title': máx 3 palabras, 'items': ['Antes', 'Con IA'], 'statValue': '10X').\n"
+        "11. 'checklist': pasos numerados ('title': 'EN 4 PASOS', 'items': 3-4 pasos cortos).\n"
+        "12. 'pills': 3 pilares o herramientas ('title': '3 PILARES', 'items': 3 palabras).\n"
+        "13. 'comparison': contraste Antes vs Después ('title': 'EL CAMBIO', 'items': ['Antes: ...', 'Ahora: ...']).\n"
+        "14. 'window_ui': software, plataforma o estudio ('title': 'edita.red Studio', 'subtitle': 'Automatización IA', 'items': ['Voz neural', 'Motion Graphics', 'Subtítulos']).\n"
+        "15. 'hero_title': ganchos o llamados a la acción ('title': máx 4 palabras MAYÚSCULAS, 'subtitle': frase cursiva máx 5 palabras).\n"
     )
 
     if modalidad == "faceless":
