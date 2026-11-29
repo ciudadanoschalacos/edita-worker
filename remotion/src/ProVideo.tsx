@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AbsoluteFill,
   OffthreadVideo,
+  Img,
   Audio,
   Loop,
   Sequence,
@@ -31,6 +32,7 @@ export interface CardItem {
   theme?: 'tech' | 'growth' | 'urgent' | 'creative';
   surface?: 'dark' | 'light';
   type?:
+    | 'ai_illustration'
     | 'line_chart'
     | 'gauge_meter'
     | 'funnel_stage'
@@ -49,6 +51,7 @@ export interface CardItem {
     | 'window_ui'
     | 'card';
   layout?: 'split' | 'floating' | 'fullscreen';
+  imageUrl?: string;
   title: string;
   subtitle?: string;
   statValue?: string;
@@ -303,6 +306,61 @@ export const ProVideo: React.FC<ProVideoProps> = ({
         ? Math.max(8, Math.round((dur * fps * 0.65) / items.length))
         : 12;
 
+    // 0. ILUSTRACIÓN VECTORIAL GENERADA POR IA (AI_ILLUSTRATION)
+ if (cType === 'ai_illustration' && card.imageUrl) {
+   const imgScale = interpolate(localFrame, [0, Math.max(1, Math.round(dur * fps))], [1.02, 1.12], {
+     extrapolateRight: 'clamp',
+   });
+   return (
+     <div
+       style={{
+         width: fullScreen ? (isVertical ? '90%' : '68%') : '88%',
+         height: fullScreen ? (isVertical ? '76%' : '78%') : '86%',
+         borderRadius: 28,
+         overflow: 'hidden',
+         opacity: enter * exit,
+         transform: `${tiltTransform} scale(${0.93 + 0.07 * enter})`,
+         border: `2px solid ${palette.accent}`,
+         boxShadow: '0 26px 70px rgba(0,0,0,0.65)',
+         position: 'relative',
+       }}
+     >
+       <Img
+         src={card.imageUrl}
+         style={{
+           width: '100%',
+           height: '100%',
+           objectFit: 'cover',
+           transform: `scale(${imgScale})`,
+         }}
+       />
+       {card.title && (
+         <div
+           style={{
+             position: 'absolute',
+             bottom: 20,
+             left: 20,
+             right: 20,
+             backgroundColor: 'rgba(9, 9, 11, 0.82)',
+             backdropFilter: 'blur(8px)',
+             border: `1.5px solid ${palette.accent}`,
+             borderRadius: 16,
+             padding: '10px 18px',
+             textAlign: 'center',
+             fontFamily: antonFont,
+             fontSize: fullScreen ? 34 : 24,
+             color: '#ffffff',
+             textTransform: 'uppercase',
+             letterSpacing: 1,
+           }}
+         >
+           {card.title}
+         </div>
+       )}
+     </div>
+   );
+ }
+    
     // 1. GRÁFICO DE CURVA EXPONENCIAL (LINE_CHART)
     if (cType === 'line_chart') {
       const drawProgress = interpolate(localFrame, [0, Math.round(dur * fps * 0.55)], [0, 1], {
