@@ -32,6 +32,7 @@ SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SECRET_KEY) if SUPABASE_URL and SUPABASE_SECRET_KEY else None
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
@@ -174,7 +175,78 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
     return supabase.storage.from_("videos-editados").get_public_url(storage_path)
 
 
-def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, style_hint: str = "") -> list[dict]:
+def animate_scene_with_gemini_video(
+    codigo: str, idx: int, img_bytes: bytes, motion_prompt: str, formato: str
+) -> str:
+    if not GEMINI_API_KEY or not img_bytes:
+        return ""
+    aspect = "9:16" if formato == "9:16" else "16:9"
+    endpoint = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"veo-3.1-lite-generate-preview:predictLongRunning?key={GEMINI_API_KEY}"
+    )
+    payload = {
+        "instances": [
+            {
+                "prompt": (
+                    f"{motion_prompt}. Smooth natural motion, subtle camera movement, "
+                    f"consistent illustration style, no morphing, no text."
+                ),
+                "image": {
+                    "bytesBase64Encoded": base64.b64encode(img_bytes).decode("utf-8"),
+                    "mimeType": "image/png",
+                },
+            }
+        ],
+        "parameters": {
+            "aspectRatio": aspect,
+            "durationSeconds": 4,
+            "resolution": "720p",
+        },
+    }
+    try:
+        sub = requests.post(endpoint, json=payload, timeout=25)
+        if sub.status_code not in (200, 201):
+            print(f"[{codigo}] Gemini video enqueue {sub.status_code}: {sub.text[:250]}", flush=True)
+            return ""
+        op_name = sub.json().get("name")
+        if not op_name:
+            return ""
+
+        poll_url = f"https://generativelanguage.googleapis.com/v1beta/{op_name}?key={GEMINI_API_KEY}"
+        for _ in range(45):
+            time.sleep(3)
+            st = requests.get(poll_url, timeout=15).json()
+            if st.get("done"):
+                if "error" in st:
+                    print(f"[{codigo}] Gemini video error: {st['error']}", flush=True)
+                    return ""
+                resp = st.get("response", {}).get("generateVideoResponse", {})
+                samples = resp.get("generatedSamples") or []
+                if not samples:
+                    return ""
+                video_uri = (samples[0].get("video") or {}).get("uri", "")
+                if not video_uri:
+                    return ""
+                sep = "&" if "?" in video_uri else "?"
+                dl = requests.get(f"{video_uri}{sep}key={GEMINI_API_KEY}", timeout=45)
+                if dl.status_code == 200 and dl.content:
+                    return upload_to_supabase_safe(
+                        "videos-editados", f"{codigo}/story_pro_{idx}.mp4", dl.content, "video/mp4"
+                    )
+                return ""
+    except Exception as err:
+        print(f"[{codigo}] Gemini video exception: {err}", flush=True)
+    return ""
+
+
+def generate_story_layered_scenes(
+    codigo: str,
+    words: list[dict],
+    formato: str,
+    style_hint: str = "",
+    animate_pro: bool = False,
+) -> list[dict]:
     phrases = group_words_into_phrases(words, max_words=9)
     total_dur = max((w["end"] for w in words), default=25.0)
 
@@ -216,22 +288,22 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         f"4. 'WIDE_EXTERIOR' (Plano general exterior): vista amplia de la calle, paisaje, obra de construcción o entorno exterior.\n\n"
         f"REGLAS DE COMPOSICIÓN Y OVERLAYS:\n"
         f"1. 'bgPrompt' (INGLÉS): describe la escena completa respetando el 'shotType' elegido y 'worldContext'. Deja el tercio superior limpio para los subtítulos. Especifica la emoción facial exacta de los personajes ('worried, stressed, sad expressions, NO smiling' en crisis; 'curious' o 'happy' solo en soluciones).\n"
-        f"2. PROHIBIDO TEXTO EN LA IMAGEN: incluye siempre 'NO signs, NO billboards, NO banners, NO labels, strictly zero text, zero letters and zero numbers'.\n"
-        f"3. 'weather': 'rain' solo en exteriores si la frase menciona lluvia/tormenta; 'sun' en exteriores despejados/calor; 'none' en MACRO_OBJECT, SIDE_CUTAWAY e INTERIOR_ACTION.\n"
-        f"4. 'overlayType' (ÚSALO CON MODERACIÓN — solo en 3 o 4 escenas donde aporte un dato real, en el resto pon 'none'):\n"
+        f"2. 'motionPrompt' (INGLÉS): 1 frase breve describiendo la acción física de personajes, agua, objetos o cámara en esta escena.\n"
+        f"3. PROHIBIDO TEXTO EN LA IMAGEN: incluye siempre 'NO signs, NO billboards, NO banners, NO labels, strictly zero text, zero letters and zero numbers'.\n"
+        f"4. 'weather': 'rain' solo en exteriores si la frase menciona lluvia/tormenta; 'sun' en exteriores despejados/calor; 'none' en MACRO_OBJECT, SIDE_CUTAWAY e INTERIOR_ACTION.\n"
+        f"5. 'overlayType' (ÚSALO CON MODERACIÓN — solo en 3 o 4 escenas donde aporte un dato real, en el resto pon 'none'):\n"
         f"   - 'billboard': cartel con una cifra o dato concreto del guion (ej. '1 DÍA = 1 AÑO', '0% AVANCE'). NUNCA repitas una palabra suelta del subtítulo.\n"
         f"   - 'level_gauge': solo cuando la frase mencione una altura física medible (ej. 'HASTA LOS HOMBROS').\n"
         f"   - 'year_badge': solo cuando cite un año o fecha exacta (ej. '2017').\n"
         f"   - 'arrows': cota de referencia abajo con etiqueta corta (ej. 'AL NIVEL DEL MAR').\n"
         f"   - 'none': en la mayoría de escenas para dejar lucir la ilustración.\n"
-        f"5. 'stampText': máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en el clímax o incumplimiento (ej. 'NUNCA SE HIZO').\n"
-        f"6. SINCRONÍA: cubre desde 0s hasta {total_dur:.1f}s sin huecos.\n\n"
+        f"6. 'stampText': máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en el clímax o incumplimiento (ej. 'NUNCA SE HIZO').\n"
+        f"7. SINCRONÍA: cubre desde 0s hasta {total_dur:.1f}s sin huecos.\n\n"
         f"Devuelve SOLO un JSON válido (sin markdown) con:\n"
         f"- 'worldContext': string en INGLÉS\n"
         f"- 'scenes': lista de {len(phrases)} objetos con:\n"
-        f"  * 'start': float\n  * 'end': float\n"
-        f"  * 'shotType': 'MACRO_OBJECT' | 'SIDE_CUTAWAY' | 'INTERIOR_ACTION' | 'WIDE_EXTERIOR'\n"
-        f"  * 'bgPrompt': string en INGLÉS\n"
+        f"  * 'start': float\n  * 'end': float\n  * 'shotType': 'MACRO_OBJECT' | 'SIDE_CUTAWAY' | 'INTERIOR_ACTION' | 'WIDE_EXTERIOR'\n"
+        f"  * 'bgPrompt': string en INGLÉS\n  * 'motionPrompt': string corto en INGLÉS\n"
         f"  * 'weather': 'rain' | 'sun' | 'none'\n"
         f"  * 'overlayType': 'billboard' | 'level_gauge' | 'year_badge' | 'arrows' | 'none'\n"
         f"  * 'overlayText': texto corto en español (máx 4 palabras) o ''\n"
@@ -258,7 +330,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         if is_non_weather_shot:
             sc["weather"] = "none"
 
-    def _render_scene_image(idx: int, sc: dict) -> str:
+    def _render_scene_image(idx: int, sc: dict) -> tuple[str, bytes]:
         shot = (sc.get("shotType") or "WIDE_EXTERIOR").upper()
         shot_directive = {
             "MACRO_OBJECT": "Close-up macro studio shot focused on a single physical object on a clean tabletop, blurred simple studio background, NO buildings, NO streets",
@@ -280,11 +352,38 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
             quality="medium",
         )
         bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
-        return upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
+        url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
+        return url, bg_bytes
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(_render_scene_image, idx, sc) for idx, sc in enumerate(raw_scenes)]
-        image_urls = [f.result() for f in futures]
+        rendered_items = [f.result() for f in futures]
+
+    video_urls = [""] * len(raw_scenes)
+    if animate_pro and GEMINI_API_KEY and raw_scenes:
+        candidate_indices = [
+            i for i, sc in enumerate(raw_scenes)
+            if (sc.get("shotType") or "").upper() in {"WIDE_EXTERIOR", "INTERIOR_ACTION", "SIDE_CUTAWAY"}
+        ]
+        if not candidate_indices:
+            candidate_indices = list(range(len(raw_scenes)))
+        selected_indices = candidate_indices[:4]
+
+        def _anim_worker(i: int) -> tuple[int, str]:
+            _, raw_bytes = rendered_items[i]
+            m_prompt = (raw_scenes[i].get("motionPrompt") or raw_scenes[i].get("bgPrompt") or "Gentle camera movement").strip()
+            clip_url = animate_scene_with_gemini_video(codigo, i, raw_bytes, m_prompt, formato)
+            return i, clip_url
+
+        with ThreadPoolExecutor(max_workers=2) as anim_pool:
+            anim_futures = [anim_pool.submit(_anim_worker, i) for i in selected_indices]
+            for fut in anim_futures:
+                try:
+                    idx_done, clip_url = fut.result()
+                    if clip_url:
+                        video_urls[idx_done] = clip_url
+                except Exception as anim_err:
+                    print(f"[{codigo}] Animacion escena fallida, usando imagen: {anim_err}", flush=True)
 
     final_scenes = []
     for idx, sc in enumerate(raw_scenes):
@@ -295,7 +394,8 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         final_scenes.append({
             "start": round(s_t, 2),
             "duration": dur,
-            "imageUrl": image_urls[idx],
+            "imageUrl": rendered_items[idx][0],
+            "videoUrl": video_urls[idx] or "",
             "heroUrl": "",
             "heroMotion": "none",
             "weather": sc.get("weather", "none"),
@@ -306,6 +406,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
             "highlightWords": [str(w).lower() for w in (sc.get("highlightWords") or [])],
         })
     return final_scenes
+
 
 def plan_editorial_scenes(
     full_text: str, words: list[dict], modalidad: str, codigo: str = "", formato: str = "9:16"
@@ -647,11 +748,14 @@ def process_video_job(codigo: str):
                     )
                 media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
 
-            if modalidad == "story_animated":
-                story_scenes = generate_story_layered_scenes(codigo, words, formato)
+            if modalidad in ("story_animated", "story_animated_pro"):
+                is_pro = modalidad == "story_animated_pro"
+                story_scenes = generate_story_layered_scenes(
+                    codigo, words, formato, animate_pro=is_pro
+                )
                 max_sec = max((w["end"] for w in words), default=20.0)
                 props_payload = {
-                    "modalidad": "story_animated",
+                    "modalidad": modalidad,
                     "audioUrl": media_public_url,
                     "formato": formato,
                     "durationInFrames": int(round((max_sec + 0.8) * 30)),
