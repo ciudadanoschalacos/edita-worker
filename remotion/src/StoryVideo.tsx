@@ -31,26 +31,22 @@ export interface StorySceneItem {
   heroMotion?:
     | 'static_action'
     | 'tilt_pour'
-    | 'rise_grow'
-    | 'rise_from_bottom'
-    | 'drop_impact'
     | 'drop_top'
-    | 'travel_across'
     | 'slide_right'
-    | 'pulse_alert'
     | 'pulse'
+    | 'rise_from_bottom'
     | 'none';
   heroX?: number;
   heroY?: number;
   heroScale?: number;
-  weather?: 'none' | 'rain' | 'sun' | 'sparks';
+  weather?: 'none' | 'rain' | 'sun';
   overlayType?:
     | 'none'
     | 'pour_stream'
-    | 'pour_water'
-    | 'rise_waves'
     | 'flood_waves'
     | 'level_gauge'
+    | 'clock'
+    | 'arrows'
     | 'billboard'
     | 'year_badge'
     | 'alert_icon'
@@ -61,7 +57,6 @@ export interface StorySceneItem {
   gaugeLabel?: string;
   stampText?: string;
   highlightWords?: string[];
-  cameraMotion?: 'zoom_in' | 'zoom_out' | 'pan_right';
 }
 
 export interface StoryVideoProps {
@@ -87,7 +82,7 @@ const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
           top: `${y}%`,
           width: i % 3 === 0 ? 3 : 2,
           height: i % 2 === 0 ? 48 : 32,
-          backgroundColor: 'rgba(224, 242, 254, 0.75)',
+          backgroundColor: 'rgba(224, 242, 254, 0.72)',
           borderRadius: 99,
           transform: 'rotate(14deg)',
         }}
@@ -97,7 +92,7 @@ const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
 
   const cycle = frame % 75;
   const flashOpacity =
-    cycle === 10 || cycle === 14 ? 0.22 : cycle === 11 ? 0.09 : 0;
+    cycle === 10 || cycle === 14 ? 0.2 : cycle === 11 ? 0.08 : 0;
 
   return (
     <AbsoluteFill style={{ pointerEvents: 'none', zIndex: 34 }}>
@@ -117,16 +112,16 @@ const SunRaysOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => {
         position: 'absolute',
         top: -90,
         right: -90,
-        width: 340,
-        height: 340,
+        width: 320,
+        height: 320,
         pointerEvents: 'none',
         zIndex: 24,
         transform: `rotate(${rot}deg)`,
       }}
     >
       <svg viewBox="0 0 200 200" style={{ width: '100%', height: '100%' }}>
-        <circle cx="100" cy="100" r="46" fill="#fde047" opacity={0.92} />
-        <circle cx="100" cy="100" r="68" fill="#fef08a" opacity={0.35} />
+        <circle cx="100" cy="100" r="44" fill="#fde047" opacity={0.9} />
+        <circle cx="100" cy="100" r="66" fill="#fef08a" opacity={0.32} />
       </svg>
     </div>
   );
@@ -140,22 +135,6 @@ const PouringStreamOverlay: React.FC<{
   const flowOffset = (localFrame * 9) % 40;
   const ripple1 = (localFrame % 36) / 36;
   const ripple2 = ((localFrame + 18) % 36) / 36;
-
-  const droplets = Array.from({ length: 8 }).map((_, i) => {
-    const progress = ((localFrame * 2.4 + i * 9) % 30) / 30;
-    const dx = Math.sin(i * 2.1) * (18 + progress * 34);
-    const dy = -progress * 26 + progress * progress * 32;
-    return (
-      <circle
-        key={i}
-        cx={500 + dx}
-        cy={620 + dy}
-        r={Math.max(2, 6 * (1 - progress))}
-        fill="#38bdf8"
-        opacity={1 - progress}
-      />
-    );
-  });
 
   return (
     <div
@@ -201,7 +180,6 @@ const PouringStreamOverlay: React.FC<{
           strokeWidth={4 * (1 - ripple2)}
           opacity={0.9 * (1 - ripple2)}
         />
-        {droplets}
       </svg>
     </div>
   );
@@ -211,7 +189,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
   localFrame,
   durFrames,
 }) => {
-  const risePct = interpolate(localFrame, [0, durFrames], [14, 34], {
+  const risePct = interpolate(localFrame, [0, durFrames], [10, 26], {
     extrapolateRight: 'clamp',
   });
   const shift1 = (localFrame * 6) % 360;
@@ -243,7 +221,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
       >
         <path
           d="M0,30 Q150,0 300,30 T600,30 T900,30 T1200,30 L1200,220 L0,220 Z"
-          fill="rgba(56, 189, 248, 0.48)"
+          fill="rgba(56, 189, 248, 0.45)"
         />
       </svg>
       <svg
@@ -259,7 +237,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
       >
         <path
           d="M0,25 Q150,55 300,25 T600,25 T900,25 T1200,25 L1200,220 L0,220 Z"
-          fill="rgba(14, 165, 233, 0.58)"
+          fill="rgba(14, 165, 233, 0.55)"
         />
       </svg>
       <div
@@ -270,7 +248,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
           right: 0,
           bottom: 0,
           background:
-            'linear-gradient(180deg, rgba(14,165,233,0.58) 0%, rgba(2,132,199,0.82) 100%)',
+            'linear-gradient(180deg, rgba(14,165,233,0.55) 0%, rgba(2,132,199,0.78) 100%)',
         }}
       />
     </div>
@@ -282,7 +260,7 @@ const LevelGaugeOverlay: React.FC<{
   durFrames: number;
   label?: string;
 }> = ({ localFrame, durFrames, label }) => {
-  const waterHeightPct = interpolate(localFrame, [6, Math.max(24, durFrames - 12)], [14, 46], {
+  const waterHeightPct = interpolate(localFrame, [6, Math.max(24, durFrames - 12)], [14, 44], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -325,7 +303,7 @@ const LevelGaugeOverlay: React.FC<{
           right: 0,
           bottom: 0,
           background:
-            'linear-gradient(180deg, rgba(14, 165, 233, 0.62) 0%, rgba(2, 132, 199, 0.84) 100%)',
+            'linear-gradient(180deg, rgba(14, 165, 233, 0.6) 0%, rgba(2, 132, 199, 0.82) 100%)',
         }}
       />
 
@@ -410,7 +388,13 @@ const EditorialOverlayBadge: React.FC<{
     );
   }
 
-  if ((type === 'year_badge' || type === 'season_tag' || type === 'label') && text) {
+  if (
+    (type === 'year_badge' ||
+      type === 'season_tag' ||
+      type === 'label' ||
+      type === 'clock') &&
+    text
+  ) {
     return (
       <div
         style={{
@@ -477,7 +461,7 @@ const EditorialOverlayBadge: React.FC<{
               backgroundColor: '#dc2626',
               border: '2px solid #ffffff',
               color: '#ffffff',
-              fontWeight: 900,
+              fontWeight: 800,
               fontSize: 22,
               padding: '4px 14px',
               borderRadius: 10,
@@ -544,43 +528,35 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  // Movimiento de cámara suave en el fondo
-  const bgScale = interpolate(localFrame, [0, sceneDurFrames], [1.03, 1.1], {
+  const bgScale = interpolate(localFrame, [0, sceneDurFrames], [1.03, 1.12], {
     extrapolateRight: 'clamp',
   });
 
-  // Física de movimiento universal para el objeto protagonista (heroUrl)
   const heroEnter = spring({
     frame: localFrame,
     fps,
     config: { damping: 14, stiffness: 155 },
   });
 
-  const motion = activeScene?.heroMotion || 'rise_grow';
+  const motion = activeScene?.heroMotion || 'rise_from_bottom';
   let heroTransform = `translate(-50%, -50%) scale(${0.92 + 0.08 * heroEnter})`;
 
   if (motion === 'static_action' || motion === 'tilt_pour') {
-    // Apoyado y 100% firme en su base (cero vaivén lateral)
     heroTransform = `translate(-50%, -50%) scale(${0.92 + 0.08 * heroEnter})`;
-  } else if (motion === 'rise_grow' || motion === 'rise_from_bottom') {
-    // Emerge desde abajo y queda firme en su sitio
+  } else if (motion === 'rise_from_bottom') {
     heroTransform = `translate(-50%, calc(-50% + ${(1 - heroEnter) * 48}px)) scale(${0.9 + 0.1 * heroEnter})`;
-  } else if (motion === 'drop_impact' || motion === 'drop_top') {
-    // Cae desde arriba con gravedad y se asienta
+  } else if (motion === 'drop_top') {
     heroTransform = `translate(-50%, calc(-50% - ${(1 - heroEnter) * 95}px)) scale(${0.94 + 0.06 * heroEnter})`;
-  } else if (motion === 'travel_across' || motion === 'slide_right') {
-    // Avanza direccionalmente (vehículo, cohete, paquete, flecha)
-    const travelX = interpolate(localFrame, [0, sceneDurFrames], [-28, 28], {
+  } else if (motion === 'slide_right') {
+    const travelX = interpolate(localFrame, [0, sceneDurFrames], [-26, 26], {
       extrapolateRight: 'clamp',
     });
     heroTransform = `translate(calc(-50% + ${travelX}px), -50%) scale(${0.94 + 0.06 * heroEnter})`;
-  } else if (motion === 'pulse_alert' || motion === 'pulse') {
-    // Latido energético / alerta
+  } else if (motion === 'pulse') {
     const pulse = 1 + 0.04 * Math.sin(localFrame / 7);
     heroTransform = `translate(-50%, -50%) scale(${pulse})`;
   }
 
-  // Sello rojo animado con impacto y micro-temblor al caer
   const stampEnter = spring({
     frame: Math.max(0, localFrame - 10),
     fps,
@@ -615,7 +591,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </Sequence>
       ))}
 
-      {/* 1. Escenario de fondo 2D */}
       {activeScene?.imageUrl && (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
@@ -630,10 +605,8 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </AbsoluteFill>
       )}
 
-      {/* Sol animado si weather === 'sun' */}
       {activeScene?.weather === 'sun' && <SunRaysOverlay localFrame={localFrame} />}
 
-      {/* 2. Objeto protagonista 2.5D con física universal */}
       {activeScene?.heroUrl && (
         <div
           style={{
@@ -660,10 +633,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </div>
       )}
 
-      {/* 3. Flujo animado y ondas cayendo sobre un punto */}
-      {(activeScene?.overlayType === 'pour_stream' ||
-        activeScene?.overlayType === 'pour_water' ||
-        activeScene?.heroMotion === 'tilt_pour') && (
+      {(activeScene?.overlayType === 'pour_stream' || activeScene?.heroMotion === 'tilt_pour') && (
         <PouringStreamOverlay
           localFrame={localFrame}
           heroX={activeScene.heroX ?? 50}
@@ -671,14 +641,10 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       )}
 
-      {/* 4. Olas de líquido subiendo */}
-      {(activeScene?.overlayType === 'rise_waves' ||
-        activeScene?.overlayType === 'flood_waves' ||
-        activeScene?.weather === 'rain') && (
+      {(activeScene?.overlayType === 'flood_waves' || activeScene?.weather === 'rain') && (
         <AnimatedWaterWaves localFrame={localFrame} durFrames={sceneDurFrames} />
       )}
 
-      {/* 5. Medidor animado de nivel */}
       {activeScene?.overlayType === 'level_gauge' && (
         <LevelGaugeOverlay
           localFrame={localFrame}
@@ -687,7 +653,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       )}
 
-      {/* 6. Insignias, carteles, alertas o preguntas */}
       <EditorialOverlayBadge
         type={activeScene?.overlayType}
         text={activeScene?.overlayText}
@@ -696,7 +661,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         isVertical={isVertical}
       />
 
-      {/* Viñeta ligera para conservar la luminosidad */}
       <AbsoluteFill
         style={{
           background:
@@ -706,10 +670,8 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         }}
       />
 
-      {/* Lluvia intensa + relámpagos */}
       {activeScene?.weather === 'rain' && <RainAndLightningOverlay frame={frame} />}
 
-      {/* Barra superior de progreso */}
       <div
         style={{
           position: 'absolute',
@@ -730,7 +692,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       </div>
 
-      {/* Subtítulos superiores estilo infografía */}
       {currentChunk.length > 0 && (
         <div
           style={{
@@ -759,7 +720,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
                 key={i}
                 style={{
                   color: isActive && !isKey ? '#facc15' : '#ffffff',
-                  fontWeight: 900,
+                  fontWeight: 800,
                   fontSize: isVertical ? 54 : 42,
                   lineHeight: 1.15,
                   padding: isKey ? '2px 16px' : '2px 6px',
@@ -783,7 +744,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </div>
       )}
 
-      {/* Sello de impacto rojo con rebote */}
       {activeScene?.stampText && (
         <div
           style={{
