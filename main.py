@@ -175,14 +175,14 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
 
 
 def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, style_hint: str = "") -> list[dict]:
-    phrases = group_words_into_phrases(words, max_words=8)
+    phrases = group_words_into_phrases(words, max_words=9)
     total_dur = max((w["end"] for w in words), default=25.0)
 
-    while len(phrases) > 13:
+    while len(phrases) > 11:
         merged = []
         i = 0
         while i < len(phrases):
-            if i + 1 < len(phrases) and len(merged) + (len(sentences) - i if False else len(phrases) - i) > 13:
+            if i + 1 < len(phrases) and len(merged) + (len(phrases) - i) > 11:
                 merged.append({
                     "start": phrases[i]["start"],
                     "end": phrases[i + 1]["end"],
@@ -201,46 +201,42 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
 
     orientacion_txt = "verticales (9:16)" if formato == "9:16" else "horizontales (16:9)"
     prompt_story = (
-        f"Eres un director de arte senior e investigador documental de Shorts animados {orientacion_txt} "
-        f"estilo Creativamente / Kurzgesagt, combinando escenarios 3D isométricos estilizados (low-poly diorama) "
-        f"con personajes 2D caricatura de ojos grandes expresivos.\n"
+        f"Eres un director de arte senior de Shorts animados {orientacion_txt} estilo Kurzgesagt / Creativamente, "
+        f"combinando escenarios 3D estilizados (low-poly diorama) con personajes 2D expresivos.\n"
         f"{style_hint}\n"
-        f"Analiza este guion y diseña {len(phrases)} escenas fieles al contexto real (0s a {total_dur:.1f}s):\n"
+        f"Analiza este guion y diseña {len(phrases)} escenas VISUALMENTE MUY DISTINTAS entre sí (0s a {total_dur:.1f}s):\n"
         f"{phrases_text}\n\n"
-        f"PASO 0 - RAZONA EL CONTEXTO REAL ANTES DE DIBUJAR ('worldContext' en INGLÉS):\n"
-        f"Deduce el lugar exacto, país, clima, época y arquitectura típica real del guion:\n"
-        f"- Si habla de una ciudad o región específica (ej. Piura en costa norte de Perú, Andes, selva, Europa, Tokio, etc.), describe su arquitectura REAL (ej. en Piura: casas bajas de 1 a 2 pisos con techos planos de calamina o concreto, suelo arenoso/costero; PROHIBIDO poner edificios altos o rascacielos donde no los hay).\n"
-        f"- Si habla de un sector (hospital, laboratorio, oficina, fábrica, campo), describe los objetos y vestimenta auténticos de ese entorno.\n\n"
-        f"REGLAS DE COMPOSICIÓN Y EXPRESIÓN:\n"
-        f"1. 'bgPrompt' (INGLÉS): escena 3D diorama completa coherente con 'worldContext', dejando el tercio inferior limpio para los subtítulos.\n"
-        f"2. COHERENCIA EMOCIONAL: especifica SIEMPRE la expresión facial exacta de los personajes según la frase (si hay peligro, inundación, pérdida o problema: 'worried, stressed, sad facial expressions, frowning eyebrows, NO smiling'; solo usa expresiones alegres si la frase es positiva).\n"
-        f"3. 'heroPrompt' (INGLÉS - OPCIONAL): UN ÚNICO objeto 3D aislado. DÉJALO VACÍO ('') siempre que 'bgPrompt' ya contenga la escena completa con personajes o edificios.\n"
-        f"4. CERO DUPLICIDAD: jamás pongas en 'heroPrompt' un objeto o personaje que ya esté en 'bgPrompt'.\n"
-        f"5. CONTINUIDAD: si 2 frases seguidas ocurren en el mismo lugar mientras cambia un detalle o dato, REUTILIZA exactamente el mismo 'bgPrompt' textual y cambia el overlay.\n"
-        f"6. SIN TEXTO NI CARTELES VACÍOS: en 'bgPrompt' incluye siempre 'NO blank billboards, NO empty signboards, NO banners, zero text, zero letters and zero numbers'.\n"
-        f"7. CLIMA ('weather'): 'rain' solo si el guion menciona lluvia/tormenta; 'sun' en calor/día despejado; 'none' en interiores, cortes técnicos y mesas.\n"
-        f"8. EFECTOS ANIMADOS DE REMOTION ('overlayType'):\n"
-        f"   - 'parts_stack': apila 2 o 3 etiquetas/piezas una por una en pantalla ('overlayItems': ['Paso 1', 'Paso 2']).\n"
-        f"   - 'arrows': flechas direccionales animadas de flujo o recorrido.\n"
-        f"   - 'billboard': cartel con dato o cifra clave ('overlayText').\n"
-        f"   - 'level_gauge': medidor de nivel subiendo ('overlayText').\n"
-        f"   - 'flood_waves': agua en movimiento en la parte inferior.\n"
-        f"   - 'year_badge' | 'label' | 'alert_icon' | 'none'.\n"
-        f"9. SELLO DE IMPACTO ('stampText'): máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en el clímax o dato crítico.\n"
-        f"10. SINCRONÍA: cubre de 0s a {total_dur:.1f}s sin huecos.\n\n"
+        f"PASO 0 - CONTEXTO REAL ('worldContext' en INGLÉS):\n"
+        f"Define el lugar, época, clima y arquitectura real del tema (ej. si habla de costa norte peruana/Piura: casas bajas de 1-2 pisos con techos planos; si habla de oficina, hospital, laboratorio o ciudad moderna: su entorno real).\n\n"
+        f"REGLA DE VARIEDAD DE PLANOS (CRÍTICA — PROHIBIDO REPETIR EL MISMO ENCUADRE SEGUIDO):\n"
+        f"Cada escena DEBE alternar entre estos 4 tipos de plano cinematográfico ('shotType') para que NUNCA haya dos escenas seguidas parecidas:\n"
+        f"1. 'MACRO_OBJECT' (Primer plano cerrado de objeto/metáfora): cámara muy cerca de un objeto sobre una mesa o superficie limpia (ej. plano cerrado de un balde vertiendo agua en una bandeja sobre mesa de madera, plano cerrado de un reloj, moneda, plano arquitectónico o dispositivo — SIN calles ni casas de fondo).\n"
+        f"2. 'SIDE_CUTAWAY' (Corte transversal técnico): vista lateral 2D/3D mostrando la superficie arriba y el interior oculto abajo (subsuelo, tuberías, interior de máquina o edificio).\n"
+        f"3. 'INTERIOR_ACTION' (Escena en interior): dentro de un hospital, oficina, casa, laboratorio o taller con personajes actuando según la frase.\n"
+        f"4. 'WIDE_EXTERIOR' (Plano general exterior): vista amplia de la calle, paisaje, obra de construcción o entorno exterior.\n\n"
+        f"REGLAS DE COMPOSICIÓN Y OVERLAYS:\n"
+        f"1. 'bgPrompt' (INGLÉS): describe la escena completa respetando el 'shotType' elegido y 'worldContext'. Deja el tercio superior limpio para los subtítulos. Especifica la emoción facial exacta de los personajes ('worried, stressed, sad expressions, NO smiling' en crisis; 'curious' o 'happy' solo en soluciones).\n"
+        f"2. PROHIBIDO TEXTO EN LA IMAGEN: incluye siempre 'NO signs, NO billboards, NO banners, NO labels, strictly zero text, zero letters and zero numbers'.\n"
+        f"3. 'weather': 'rain' solo en exteriores si la frase menciona lluvia/tormenta; 'sun' en exteriores despejados/calor; 'none' en MACRO_OBJECT, SIDE_CUTAWAY e INTERIOR_ACTION.\n"
+        f"4. 'overlayType' (ÚSALO CON MODERACIÓN — solo en 3 o 4 escenas donde aporte un dato real, en el resto pon 'none'):\n"
+        f"   - 'billboard': cartel con una cifra o dato concreto del guion (ej. '1 DÍA = 1 AÑO', '0% AVANCE'). NUNCA repitas una palabra suelta del subtítulo.\n"
+        f"   - 'level_gauge': solo cuando la frase mencione una altura física medible (ej. 'HASTA LOS HOMBROS').\n"
+        f"   - 'year_badge': solo cuando cite un año o fecha exacta (ej. '2017').\n"
+        f"   - 'arrows': cota de referencia abajo con etiqueta corta (ej. 'AL NIVEL DEL MAR').\n"
+        f"   - 'none': en la mayoría de escenas para dejar lucir la ilustración.\n"
+        f"5. 'stampText': máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en el clímax o incumplimiento (ej. 'NUNCA SE HIZO').\n"
+        f"6. SINCRONÍA: cubre desde 0s hasta {total_dur:.1f}s sin huecos.\n\n"
         f"Devuelve SOLO un JSON válido (sin markdown) con:\n"
-        f"- 'worldContext': string en INGLÉS describiendo el entorno real, arquitectura y estética del lugar/tema\n"
+        f"- 'worldContext': string en INGLÉS\n"
         f"- 'scenes': lista de {len(phrases)} objetos con:\n"
         f"  * 'start': float\n  * 'end': float\n"
-        f"  * 'bgPrompt': string en INGLÉS\n  * 'heroPrompt': string en INGLÉS o ''\n"
-        f"  * 'heroMotion': 'static_action' | 'tilt_pour' | 'drop_top' | 'slide_right' | 'pulse' | 'rise_from_bottom' | 'none'\n"
-        f"  * 'heroX': int 40-60\n  * 'heroY': int 40-62\n  * 'heroScale': float 0.45-0.55\n"
+        f"  * 'shotType': 'MACRO_OBJECT' | 'SIDE_CUTAWAY' | 'INTERIOR_ACTION' | 'WIDE_EXTERIOR'\n"
+        f"  * 'bgPrompt': string en INGLÉS\n"
         f"  * 'weather': 'rain' | 'sun' | 'none'\n"
-        f"  * 'overlayType': 'parts_stack' | 'arrows' | 'billboard' | 'level_gauge' | 'flood_waves' | 'year_badge' | 'label' | 'alert_icon' | 'none'\n"
+        f"  * 'overlayType': 'billboard' | 'level_gauge' | 'year_badge' | 'arrows' | 'none'\n"
         f"  * 'overlayText': texto corto en español (máx 4 palabras) o ''\n"
-        f"  * 'overlayItems': lista de 2-3 strings cortos si overlayType es 'parts_stack', sino []\n"
         f"  * 'stampText': sello o ''\n"
-        f"  * 'highlightWords': 1 palabra clave principal de la frase que irá resaltada en amarillo\n"
+        f"  * 'highlightWords': 1 palabra clave de la frase\n"
     )
 
     chat = openai_client.chat.completions.create(
@@ -253,112 +249,59 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     raw_scenes = parsed_story.get("scenes", [])[:len(phrases)]
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
-    stopwords = {
-        "with", "from", "into", "over", "under", "clean", "bright", "flat", "vector", "style",
-        "single", "small", "large", "blue", "red", "yellow", "green", "pastel", "dark", "light",
-        "empty", "minimalist", "background", "scene", "view", "side", "front", "open", "full",
-    }
     for sc in raw_scenes:
-        bg_words = {
-            w.rstrip("s") for w in re.findall(r"[a-z]{4,}", (sc.get("bgPrompt") or "").lower())
-            if w not in stopwords
-        }
-        hero_words = {
-            w.rstrip("s") for w in re.findall(r"[a-z]{4,}", (sc.get("heroPrompt") or "").lower())
-            if w not in stopwords
-        }
-        if bg_words & hero_words:
-            sc["heroPrompt"] = ""
-            sc["heroMotion"] = "none"
-
+        shot = (sc.get("shotType") or "WIDE_EXTERIOR").upper()
         bg_low = (sc.get("bgPrompt") or "").lower()
-        is_indoor = any(k in bg_low for k in ("table", "desk", "interior", "room", "office", "studio", "indoor"))
-        if is_indoor:
+        is_non_weather_shot = shot in {"MACRO_OBJECT", "SIDE_CUTAWAY", "INTERIOR_ACTION"} or any(
+            k in bg_low for k in ("table", "desk", "interior", "room", "hospital", "cutaway", "cross-section")
+        )
+        if is_non_weather_shot:
             sc["weather"] = "none"
-            if sc.get("overlayType") == "flood_waves":
-                sc["overlayType"] = "none"
 
-    unique_bgs = {}
-    for idx, sc in enumerate(raw_scenes):
-        bg_key = (sc.get("bgPrompt") or "").strip().lower()
-        if bg_key and bg_key in unique_bgs:
-            sc["_reuse_from"] = unique_bgs[bg_key]
-        else:
-            unique_bgs[bg_key] = idx
+    def _render_scene_image(idx: int, sc: dict) -> str:
+        shot = (sc.get("shotType") or "WIDE_EXTERIOR").upper()
+        shot_directive = {
+            "MACRO_OBJECT": "Close-up macro studio shot focused on a single physical object on a clean tabletop, blurred simple studio background, NO buildings, NO streets",
+            "SIDE_CUTAWAY": "Clean architectural side cutaway cross-section diagram showing surface above and underground/interior layers below",
+            "INTERIOR_ACTION": "Cozy detailed indoor room scene with expressive 2D cartoon characters",
+            "WIDE_EXTERIOR": f"Wide establishing outdoor diorama scene. Setting context: {world_context}",
+        }.get(shot, f"Setting context: {world_context}")
 
-    def _render_scene_assets(idx: int, sc: dict) -> tuple[str, str]:
         bg_style = (
-            "stylized 3D low-poly architectural diorama combined with expressive 2D cartoon characters "
-            "with big expressive eyes, crisp clean edges, culturally and geographically accurate setting, "
-            "NO blank billboards, NO empty signboards, zero charts, zero raindrops drawn in the image, "
-            "STRICTLY NO text, NO letters, NO numbers"
+            "stylized 3D low-poly diorama combined with expressive 2D cartoon characters with big expressive eyes, "
+            "crisp clean edges, vibrant editorial colors, NO signs, NO billboards, NO banners, "
+            "zero charts, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers"
         )
-        hero_style = (
-            "single isolated 3D stylized low-poly object with soft ambient occlusion shading, "
-            "clean crisp edges, vibrant colors, isolated on completely transparent background "
-            "with NO floor plane, NO background scenery, STRICTLY NO text, NO letters, NO numbers"
+        bg_prompt = f"{shot_directive}. {sc.get('bgPrompt', 'Stylized 3D diorama scene')}, {bg_style}"
+        bg_res = openai_client.images.generate(
+            model="gpt-image-1-mini",
+            prompt=bg_prompt,
+            size=img_size,
+            quality="medium",
         )
-        bg_url = ""
-        if "_reuse_from" not in sc:
-            context_prefix = f"Setting context: {world_context}. " if world_context else ""
-            bg_prompt = f"{context_prefix}{sc.get('bgPrompt', 'Stylized 3D diorama scene')}, {bg_style}"
-            bg_res = openai_client.images.generate(
-                model="gpt-image-1-mini",
-                prompt=bg_prompt,
-                size=img_size,
-                quality="medium",
-            )
-            bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
-            bg_url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
-
-        hero_url = ""
-        hero_prompt_raw = (sc.get("heroPrompt") or "").strip()
-        if hero_prompt_raw and hero_prompt_raw.lower() not in {"none", "null", "empty"}:
-            hero_prompt = (
-                f"Single isolated object centered with generous margin: {hero_prompt_raw}, {hero_style}"
-            )
-            hero_res = openai_client.images.generate(
-                model="gpt-image-1-mini",
-                prompt=hero_prompt,
-                size="1024x1024",
-                quality="medium",
-                background="transparent",
-                output_format="png",
-            )
-            hero_bytes = base64.b64decode(hero_res.data[0].b64_json)
-            hero_url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_hero_{idx}.png", hero_bytes, "image/png")
-
-        return bg_url, hero_url
+        bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
+        return upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(_render_scene_assets, idx, sc) for idx, sc in enumerate(raw_scenes)]
-        rendered_pairs = [f.result() for f in futures]
+        futures = [pool.submit(_render_scene_image, idx, sc) for idx, sc in enumerate(raw_scenes)]
+        image_urls = [f.result() for f in futures]
 
     final_scenes = []
     for idx, sc in enumerate(raw_scenes):
         s_t = 0.0 if idx == 0 else float(sc.get("start", 0))
         next_s = float(raw_scenes[idx + 1].get("start", total_dur + 0.6)) if idx + 1 < len(raw_scenes) else total_dur + 0.7
         dur = round(max(2.0, next_s - s_t), 2)
-        bg_url, hero_url = rendered_pairs[idx]
-        if "_reuse_from" in sc:
-            bg_url = rendered_pairs[sc["_reuse_from"]][0]
-
-        h_motion = sc.get("heroMotion", "rise_from_bottom") if hero_url else "none"
-        o_type = sc.get("overlayType", "none")
 
         final_scenes.append({
             "start": round(s_t, 2),
             "duration": dur,
-            "imageUrl": bg_url,
-            "heroUrl": hero_url,
-            "heroMotion": h_motion,
-            "heroX": int(sc.get("heroX", 50)),
-            "heroY": int(sc.get("heroY", 48)),
-            "heroScale": float(sc.get("heroScale", 0.50)),
+            "imageUrl": image_urls[idx],
+            "heroUrl": "",
+            "heroMotion": "none",
             "weather": sc.get("weather", "none"),
-            "overlayType": o_type,
+            "overlayType": sc.get("overlayType", "none"),
             "overlayText": sc.get("overlayText", ""),
-            "overlayItems": [str(x) for x in (sc.get("overlayItems") or [])][:3],
+            "overlayItems": [],
             "stampText": sc.get("stampText", ""),
             "highlightWords": [str(w).lower() for w in (sc.get("highlightWords") or [])],
         })
