@@ -3,6 +3,7 @@ import {
   AbsoluteFill,
   Audio,
   Img,
+  OffthreadVideo,
   Loop,
   Sequence,
   staticFile,
@@ -27,6 +28,7 @@ export interface StorySceneItem {
   start: number;
   duration: number;
   imageUrl: string;
+  videoUrl?: string;
   heroUrl?: string;
   heroMotion?:
     | 'static_action'
@@ -661,7 +663,20 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </Sequence>
       ))}
 
-      {activeScene?.imageUrl && (
+      {activeScene?.videoUrl ? (
+        <AbsoluteFill style={{ overflow: 'hidden' }}>
+          <OffthreadVideo
+            src={activeScene.videoUrl}
+            muted
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: `scale(1.03) translateY(${impactShake}px)`,
+            }}
+          />
+        </AbsoluteFill>
+      ) : activeScene?.imageUrl ? (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
             src={activeScene.imageUrl}
@@ -673,7 +688,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             }}
           />
         </AbsoluteFill>
-      )}
+      ) : null}
 
       {activeScene?.weather === 'sun' && <SunRaysOverlay localFrame={localFrame} />}
 
