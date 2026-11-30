@@ -234,13 +234,16 @@ def animate_scene_with_gemini_video(
     try:
         sub = requests.post(f"{base_url}:predictLongRunning", headers=headers, json=payload, timeout=25)
         if sub.status_code not in (200, 201):
-            print(f"[{codigo}] Vertex Veo enqueue {sub.status_code}: {sub.text[:300]}", flush=True)
+            print(f"[{codigo}] Vertex Veo enqueue {sub.status_code} (escena {idx}): {sub.text[:350]}", flush=True)
             return ""
         op_name = sub.json().get("name")
         if not op_name:
+            print(f"[{codigo}] Vertex Veo sin operationName (escena {idx}): {sub.text[:300]}", flush=True)
             return ""
 
-        for _ in range(45):
+        print(f"[{codigo}] Vertex Veo encolado escena {idx}: {op_name}", flush=True)
+
+        for attempt in range(90):
             time.sleep(3)
             poll = requests.post(
                 f"{base_url}:fetchPredictOperation",
@@ -249,27 +252,49 @@ def animate_scene_with_gemini_video(
                 timeout=20,
             )
             if poll.status_code != 200:
+                if attempt % 10 == 0:
+                    print(f"[{codigo}] Vertex Veo poll {poll.status_code} (escena {idx}): {poll.text[:250]}", flush=True)
                 continue
             st = poll.json()
             if st.get("done"):
                 if "error" in st:
-                    print(f"[{codigo}] Vertex Veo job error: {st['error']}", flush=True)
+                    print(f"[{codigo}] Vertex Veo job error (escena {idx}): {st['error']}", flush=True)
                     return ""
-                videos = st.get("response", {}).get("videos") or []
+                resp_obj = st.get("response") or {}
+                videos = resp_obj.get("videos") or []
                 if not videos:
-                    print(f"[{codigo}] Vertex Veo terminó sin videos en respuesta", flush=True)
+                    print(f"[{codigo}] Vertex Veo sin videos (escena {idx}): {json.dumps(resp_obj)[:350]}", flush=True)
                     return ""
-                b64_vid = videos[0].get("bytesBase64Encoded", "")
+                vid_item = videos[0]
+                b64_vid = vid_item.get("bytesBase64Encoded", "")
                 if b64_vid:
                     vid_bytes = base64.b64decode(b64_vid)
-                    return upload_to_supabase_safe(
+                    url_out = upload_to_supabase_safe(
                         "videos-editados", f"{codigo}/story_pro_{idx}.mp4", vid_bytes, "video/mp4"
                     )
-                return ""
-    except Exception as err:
-        print(f"[{codigo}] Vertex Veo exception: {err}", flush=True)
-    return ""
+                    print(f"[{codigo}] Clip animado listo escena {idx}: {url_out}", flush=True)
+                    return url_out
 
+                gcs_uri = vid_item.get("gcsUri", "")
+                if gcs_uri.startswith("gs://"):
+                    bucket_and_obj = gcs_uri[5:]
+                    b_name, obj_name = bucket_and_obj.split("/", 1)
+                    dl_url = f"https://storage.googleapis.com/storage/v1/b/{b_name}/o/{requests.utils.quote(obj_name, safe='')}?alt=media"
+                    dl_res = requests.get(dl_url, headers={"Authorization": f"Bearer {token}"}, timeout=60)
+                    if dl_res.status_code == 200:
+                        url_out = upload_to_supabase_safe(
+                            "videos-editados", f"{codigo}/story_pro_{idx}.mp4", dl_res.content, "video/mp4"
+                        )
+                        print(f"[{codigo}] Clip animado (GCS) listo escena {idx}: {url_out}", flush=True)
+                        return url_out
+
+                print(f"[{codigo}] Vertex Veo formato inesperado (escena {idx}): {list(vid_item.keys())}", flush=True)
+                return ""
+
+        print(f"[{codigo}] Vertex Veo timeout esperando escena {idx} tras 270s", flush=True)
+    except Exception as err:
+        print(f"[{codigo}] Vertex Veo exception (escena {idx}): {err}", flush=True)
+    return ""
 
 def generate_story_layered_scenes(
     codigo: str,
