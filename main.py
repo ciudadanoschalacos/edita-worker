@@ -203,43 +203,57 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     orientacion_txt = "verticales (9:16)" if formato == "9:16" else "horizontales (16:9)"
     prompt_story = (
         f"Eres un director de arte senior de documentales animados {orientacion_txt} estilo Kurzgesagt, "
-        f"con el look de un explainer viral: ilustración vectorial flat 2D con volumen suave 2.5D, "
-        f"paleta saturada y coherente con el tema del guion (elige 1 color dominante, 1 secundario y 1 acento), "
+        f"con el look de un explainer viral: ilustración vectorial flat 2D con volumen suave, "
+        f"paleta saturada y coherente con el tema (elige 1 color dominante, 1 secundario y 1 acento de alerta), "
         f"personajes estilizados sin detalle facial salvo ojos grandes y expresivos.\n"
         f"{style_hint}\n"
         f"Diseña {len(sentences)} escenas que cubran TODO el video (0s a {total_dur:.1f}s), con un corte "
         f"cada 2-6 segundos y UNA idea visual por frase:\n"
         f"{sentences_text}\n\n"
-        f"REGLAS UNIVERSALES DE COMPOSICIÓN (APLICABLES A CUALQUIER TEMA):\n"
-        f"1. 'bgPrompt' (INGLÉS): escenario de fondo completo del tema del guion, con espacio libre en el tercio superior para subtítulos.\n"
-        f"2. 'heroPrompt' (INGLÉS - OPCIONAL, ÚSALO EN ~50% DE LAS ESCENAS): UN ÚNICO objeto o personaje 2.5D protagonista aislado.\n"
-        f"   - DÉJALO VACÍO ('') SIEMPRE QUE el 'bgPrompt' ya sea un escenario rico y completo (un mapa, una ciudad, un laboratorio lleno, una sala o una obra con maquinaria). En esos casos la animación la hacen 'weather' y 'overlayType'.\n"
-        f"   - ÚSALO SOLO cuando el 'bgPrompt' sea un entorno abierto o superficie vacía (ej. 'empty wooden tabletop in a bright room', 'clean daylight sky with simple horizon', 'minimalist studio wall') y el 'heroPrompt' sea el objeto/personaje que actúa sobre ese espacio.\n"
-        f"   - CERO DUPLICIDAD: jamás repitas en 'heroPrompt' ningún sustantivo o elemento que ya esté dibujado en 'bgPrompt'.\n"
-        f"3. FÍSICA DE MOVIMIENTO ('heroMotion') — ELIGE SEGÚN LA ACCIÓN REAL DEL OBJETO:\n"
-        f"   - 'static_action': el objeto está apoyado y QUIETO en su base (una maqueta, un dispositivo, un recipiente o máquina) mientras ocurre una acción encima.\n"
-        f"   - 'tilt_pour': un recipiente o fuente inclinada vertiendo líquido, monedas o partículas hacia abajo (el objeto se queda quieto y se anima el flujo cayendo).\n"
-        f"   - 'rise_grow': un edificio, corte transversal, personaje o estructura que emerge firme desde el suelo/mesa y se queda quieto.\n"
-        f"   - 'drop_impact': algo que cae desde arriba con peso e impacto.\n"
-        f"   - 'travel_across': un vehículo, cohete, paquete o flecha que se desplaza de un lado a otro.\n"
-        f"   - 'pulse_alert': un icono, corazón, alarma o símbolo energético que late en el centro.\n"
-        f"   - 'none': cuando 'heroPrompt' está vacío.\n"
-        f"4. ANCLAJE ESPACIAL: apoyado en suelo/mesa -> 'heroY': 65 y 'heroScale': 0.56; flotando en el aire -> 'heroY': 44 y 'heroScale': 0.50.\n"
-        f"5. SIN TEXTO FALSO: en 'bgPrompt' incluye siempre 'clean blank surfaces, facades, signs and screens with zero text, zero letters and zero numbers'.\n"
-        f"6. CLIMA ('weather'): 'rain' solo si el guion menciona lluvia/tormenta; 'sun' en calor/día despejado; 'none' en interiores, mesas o conceptos abstractos.\n"
-        f"7. EFECTOS ANIMADOS ('overlayType'): 'pour_stream' (flujo y ondas cayendo sobre un punto) | 'rise_waves' (nivel de líquido subiendo) | 'level_gauge' (medidor vertical) | 'billboard' | 'year_badge' | 'alert_icon' | 'question_mark' | 'none'.\n"
-        f"8. SELLO DE IMPACTO ('stampText'): máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en el clímax o dato crítico del guion.\n"
-        f"9. SINCRONÍA: cubre de 0s a {total_dur:.1f}s sin huecos.\n\n"
-        f"Devuelve SOLO un JSON válido con 'scenes', lista de {len(sentences)} objetos con:\n"
+        f"PASO 0 - ANALIZA EL GUION ANTES DE DISEÑAR:\n"
+        f"Identifica (a) el tema y el lugar/contexto, (b) el gancho inicial, (c) las causas o pasos de la "
+        f"explicación, (d) el dato de magnitud (cifras, porcentajes, comparaciones), (e) el impacto humano, "
+        f"(f) el clímax (dato crítico, contradicción o promesa incumplida), (g) el cierre o pregunta final. "
+        f"Reparte las escenas siguiendo ese arco: gancho -> contexto -> causa(s) -> metáfora física -> "
+        f"consecuencia humana -> clímax -> alerta/futuro -> cierre con pregunta o llamado a la acción.\n\n"
+        f"RECURSOS VISUALES SEGÚN EL TIPO DE FRASE (elige el que corresponda, no todos):\n"
+        f"- Ubicación o geografía: vista aérea estilizada de la costa/ciudad o paisaje representativo (PROHIBIDO pedir siluetas de mapas geográficos específicos porque se deforman) + rótulo corto vía 'overlayText'.\n"
+        f"- Proceso o causa-efecto invisible: corte de sección (cutaway) lateral que muestre lo oculto "
+        f"(subsuelo plano junto al mar sin tuberías, interior de una máquina, órgano, circuito, edificio).\n"
+        f"- Concepto abstracto o sistémico: METÁFORA FÍSICA sobre una mesa de madera vacía en 'bgPrompt' y el objeto protagonista en 'heroPrompt' (ej. bandeja con balde vertiendo agua, maqueta, fichas, balanza).\n"
+        f"- Magnitud o escala: medidor ('level_gauge' o 'clock') con etiqueta corta.\n"
+        f"- Impacto humano: escena completa en 'bgPrompt' con 1 o 2 personajes de cuerpo entero a escala normal en la situación descrita (ej. médicos en pasillo de hospital inundado, familias en techos), dejando 'heroPrompt': ''.\n"
+        f"- Institución, obra o promesa: escena de obra detenida o inconclusa (excavadora parada, zanja abierta, plano) + cartel/panel 'billboard' con título o estado.\n"
+        f"- Línea de tiempo: insignia de año o fecha ('year_badge') sobre el fondo.\n"
+        f"- País, ciudad, empresa o concepto como protagonista: mascota-personaje en 'heroPrompt' (el símbolo con ojos grandes y emoción acorde a la frase) sobre fondo limpio.\n"
+        f"- Advertencia: icono de peligro ('alert_icon'), rayo o cambio de color del ambiente.\n"
+        f"- Pregunta final al espectador: escena familiar del tema en 'bgPrompt' con 'heroPrompt': '' y 'overlayType': 'question_mark' (NUNCA dibujes signos de interrogación dentro de bgPrompt ni heroPrompt).\n\n"
+        f"REGLAS DE COMPOSICIÓN:\n"
+        f"1. 'bgPrompt' (INGLÉS): escenario completo, con horizonte claro en el tercio inferior y espacio libre en el tercio superior para subtítulos. Describe lugar, hora, clima y ambiente.\n"
+        f"2. 'heroPrompt' (INGLÉS - OPCIONAL): UN ÚNICO sujeto u objeto individual aislado. DÉJALO VACÍO ('') siempre que 'bgPrompt' ya contenga la escena completa con sus personajes o edificios (ej. hospital inundado, ciudad bajo lluvia, obra de construcción). PROHIBIDO meter paisajes, mapas o edificios de fondo dentro del hero. Nunca repitas el mismo hero entre escenas.\n"
+        f"3. CERO DUPLICIDAD ENTRE CAPAS: jamás pongas en 'heroPrompt' un objeto o personaje que ya esté en 'bgPrompt' (ej. nunca una nube sobre un cielo con nubes, nunca una casa sobre edificios, nunca un personaje sobre otra escena con personas).\n"
+        f"4. ANCLAJE Y MOVIMIENTO ('heroMotion'):\n"
+        f"   - Objetos apoyados en mesa/suelo -> 'heroY': 64, 'heroScale': 0.56. Si es un recipiente vertiendo algo -> 'heroMotion': 'tilt_pour' (se queda firme apoyado mientras cae el flujo). Si es un corte transversal, maqueta o personaje entrando -> 'heroMotion': 'rise_from_bottom' o 'static_action' (se queda firme en su apoyo, sin balancearse).\n"
+        f"   - Objetos flotando o volando -> 'heroY': 42, 'heroScale': 0.50, 'heroMotion': 'slide_right' o 'pulse'.\n"
+        f"   - Si 'heroPrompt' está vacío -> 'heroMotion': 'none'.\n"
+        f"5. ESCALA Y ENTORNO: objetos pequeños en mesas e interiores; personajes, vehículos o arquitectura en exteriores. Nunca cabezas gigantes sobre edificios.\n"
+        f"6. CONTINUIDAD: si varias frases seguidas hablan del mismo espacio (ej. el mismo corte subterráneo, la misma calle, la misma mesa), REUTILIZA exactamente el mismo 'bgPrompt' textual y cambia solo hero y overlay.\n"
+        f"7. SIN TEXTO FALSO: en 'bgPrompt' escribe siempre 'clean blank surfaces, facades, signs and screens with zero text, zero letters and zero numbers'. Todo texto visible se añade SOLO vía 'overlayText'.\n"
+        f"8. CLIMA: 'rain' solo si el guion menciona lluvia o tormenta; 'sun' en escenas de calor o cielo despejado; 'none' en interiores, mesas y cortes secos.\n"
+        f"9. EFECTOS (usa cada uno solo si el guion lo justifica): 'level_gauge' | 'flood_waves' | 'clock' | 'arrows' | 'billboard' | 'year_badge' | 'alert_icon' | 'season_tag' | 'label' | 'question_mark' | 'none'.\n"
+        f"10. SELLO DE IMPACTO ('stampText'): máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en la escena exacta donde la narración dice el dato crítico, la contradicción o el incumplimiento; nunca antes.\n"
+        f"11. CERO CLICHÉS: prohibido dibujar gráficos estadísticos, gotas de lluvia estáticas o signos de interrogación dentro de bgPrompt/heroPrompt.\n"
+        f"12. SINCRONÍA: cada escena debe cubrir exactamente su frase ('start' y 'end' consecutivos, sin huecos, la primera en 0 y la última en {total_dur:.1f}).\n\n"
+        f"Devuelve SOLO un JSON válido (sin markdown) con 'scenes', lista de {len(sentences)} objetos con:\n"
         f"- 'start': float\n- 'end': float\n"
         f"- 'bgPrompt': string en INGLÉS\n- 'heroPrompt': string en INGLÉS o ''\n"
-        f"- 'heroMotion': 'static_action' | 'tilt_pour' | 'rise_grow' | 'drop_impact' | 'travel_across' | 'pulse_alert' | 'none'\n"
-        f"- 'heroX': int 45-55\n- 'heroY': int 44-66\n- 'heroScale': float 0.48-0.58\n"
+        f"- 'heroMotion': 'static_action' | 'tilt_pour' | 'drop_top' | 'slide_right' | 'pulse' | 'rise_from_bottom' | 'none'\n"
+        f"- 'heroX': int 40-60\n- 'heroY': int 42-66\n- 'heroScale': float 0.48-0.58\n"
         f"- 'weather': 'rain' | 'sun' | 'none'\n"
-        f"- 'overlayType': 'pour_stream' | 'rise_waves' | 'level_gauge' | 'billboard' | 'year_badge' | 'alert_icon' | 'question_mark' | 'none'\n"
+        f"- 'overlayType': 'level_gauge' | 'flood_waves' | 'clock' | 'arrows' | 'billboard' | 'year_badge' | 'alert_icon' | 'season_tag' | 'label' | 'question_mark' | 'none'\n"
         f"- 'overlayText': texto corto en español (máx 4 palabras) o ''\n"
         f"- 'stampText': sello o ''\n"
-        f"- 'highlightWords': lista de 1-2 palabras clave de la frase\n"
+        f"- 'highlightWords': 1-2 palabras clave de la frase que irán en caja roja en los subtítulos\n"
     )
 
     chat = openai_client.chat.completions.create(
@@ -250,7 +264,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:len(sentences)]
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
-    # Filtro universal anti-duplicidad: detecta cualquier sustantivo significativo compartido entre bgPrompt y heroPrompt
+    # Filtro anti-duplicidad: si bgPrompt y heroPrompt comparten sustantivos, limpia heroPrompt
     stopwords = {
         "with", "from", "into", "over", "under", "clean", "bright", "flat", "vector", "style",
         "single", "small", "large", "blue", "red", "yellow", "green", "pastel", "dark", "light",
@@ -258,19 +272,18 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     }
     for sc in raw_scenes:
         bg_words = {
-            w for w in re.findall(r"[a-z]{4,}", (sc.get("bgPrompt") or "").lower())
+            w.rstrip("s") for w in re.findall(r"[a-z]{4,}", (sc.get("bgPrompt") or "").lower())
             if w not in stopwords
         }
         hero_words = {
-            w for w in re.findall(r"[a-z]{4,}", (sc.get("heroPrompt") or "").lower())
+            w.rstrip("s") for w in re.findall(r"[a-z]{4,}", (sc.get("heroPrompt") or "").lower())
             if w not in stopwords
         }
-        # Si comparten algún sustantivo real (ej. cloud/clouds, crane, house/houses, tray, car, tree, map, etc.)
-        shared = {w.rstrip("s") for w in bg_words} & {w.rstrip("s") for w in hero_words}
-        if shared:
+        if bg_words & hero_words:
             sc["heroPrompt"] = ""
             sc["heroMotion"] = "none"
 
+    # Reutiliza el mismo bgPrompt cuando la IA mantiene continuidad de espacio
     unique_bgs = {}
     for idx, sc in enumerate(raw_scenes):
         bg_key = (sc.get("bgPrompt") or "").strip().lower()
@@ -283,17 +296,17 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         bg_style = (
             "bright cheerful flat 2D geometric vector art style, clean pastel colors, "
             "crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, "
-            "STRICTLY NO text, NO letters, NO numbers"
+            "zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers"
         )
         hero_style = (
-            "single isolated 2.5D vector object with subtle soft isometric depth shading, "
+            "single isolated 2.5D vector object with subtle soft depth shading, "
             "Kurzgesagt editorial style, clean crisp edges, vibrant pastel colors, "
             "isolated on completely transparent background with NO floor plane, NO background scenery, "
             "STRICTLY NO text, NO letters, NO numbers"
         )
         bg_url = ""
         if "_reuse_from" not in sc:
-            bg_prompt = f"{sc.get('bgPrompt', 'Minimalist flat 2D vector background')}, clean uncluttered background, {bg_style}"
+            bg_prompt = f"{sc.get('bgPrompt', 'Minimalist flat 2D vector background')}, {bg_style}"
             bg_res = openai_client.images.generate(
                 model="gpt-image-1-mini",
                 prompt=bg_prompt,
@@ -335,7 +348,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         if "_reuse_from" in sc:
             bg_url = rendered_pairs[sc["_reuse_from"]][0]
 
-        h_motion = sc.get("heroMotion", "rise_grow") if hero_url else "none"
+        h_motion = sc.get("heroMotion", "rise_from_bottom") if hero_url else "none"
         o_type = sc.get("overlayType", "none")
         if h_motion == "tilt_pour" and o_type == "none":
             o_type = "pour_stream"
