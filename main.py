@@ -32,7 +32,7 @@ SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+GCP_PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "gen-lang-client-0039928911").strip()
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SECRET_KEY) if SUPABASE_URL and SUPABASE_SECRET_KEY else None
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
@@ -175,22 +175,47 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
     return supabase.storage.from_("videos-editados").get_public_url(storage_path)
 
 
+def get_gcp_access_token() -> str:
+    try:
+        r = requests.get(
+            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+            headers={"Metadata-Flavor": "Google"},
+            timeout=5,
+        )
+        if r.status_code == 200:
+            return r.json().get("access_token", "")
+    except Exception as err:
+        print(f"Error obteniendo token GCP metadata: {err}", flush=True)
+    return ""
+
+
 def animate_scene_with_gemini_video(
     codigo: str, idx: int, img_bytes: bytes, motion_prompt: str, formato: str
 ) -> str:
-    if not GEMINI_API_KEY or not img_bytes:
+    if not GCP_PROJECT_ID or not img_bytes:
         return ""
-    aspect = "9:16" if formato == "9:16" else "16:9"
-    endpoint = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"veo-3.1-lite-generate-preview:predictLongRunning?key={GEMINI_API_KEY}"
+    token = get_gcp_access_token()
+    if not token:
+        print(f"[{codigo}] No se pudo obtener token IAM de Cloud Run para Vertex AI", flush=True)
+        return ""
+
+    location = "us-central1"
+    model_id = "veo-3.1-lite-generate-preview"
+    base_url = (
+        f"https://{location}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+        f"/locations/{location}/publishers/google/models/{model_id}"
     )
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    aspect = "9:16" if formato == "9:16" else "16:9"
     payload = {
         "instances": [
             {
                 "prompt": (
-                    f"{motion_prompt}. Smooth natural motion, subtle camera movement, "
-                    f"consistent illustration style, no morphing, no text."
+                    f"{motion_prompt}. Smooth natural character and environment motion, "
+                    f"subtle camera push-in, consistent stylized 3D diorama and 2D cartoon style, no morphing, no text."
                 ),
                 "image": {
                     "bytesBase64Encoded": base64.b64encode(img_bytes).decode("utf-8"),
@@ -202,41 +227,47 @@ def animate_scene_with_gemini_video(
             "aspectRatio": aspect,
             "durationSeconds": 4,
             "resolution": "720p",
+            "sampleCount": 1,
+            "generateAudio": False,
         },
     }
     try:
-        sub = requests.post(endpoint, json=payload, timeout=25)
+        sub = requests.post(f"{base_url}:predictLongRunning", headers=headers, json=payload, timeout=25)
         if sub.status_code not in (200, 201):
-            print(f"[{codigo}] Gemini video enqueue {sub.status_code}: {sub.text[:250]}", flush=True)
+            print(f"[{codigo}] Vertex Veo enqueue {sub.status_code}: {sub.text[:300]}", flush=True)
             return ""
         op_name = sub.json().get("name")
         if not op_name:
             return ""
 
-        poll_url = f"https://generativelanguage.googleapis.com/v1beta/{op_name}?key={GEMINI_API_KEY}"
         for _ in range(45):
             time.sleep(3)
-            st = requests.get(poll_url, timeout=15).json()
+            poll = requests.post(
+                f"{base_url}:fetchPredictOperation",
+                headers=headers,
+                json={"operationName": op_name},
+                timeout=20,
+            )
+            if poll.status_code != 200:
+                continue
+            st = poll.json()
             if st.get("done"):
                 if "error" in st:
-                    print(f"[{codigo}] Gemini video error: {st['error']}", flush=True)
+                    print(f"[{codigo}] Vertex Veo job error: {st['error']}", flush=True)
                     return ""
-                resp = st.get("response", {}).get("generateVideoResponse", {})
-                samples = resp.get("generatedSamples") or []
-                if not samples:
+                videos = st.get("response", {}).get("videos") or []
+                if not videos:
+                    print(f"[{codigo}] Vertex Veo terminó sin videos en respuesta", flush=True)
                     return ""
-                video_uri = (samples[0].get("video") or {}).get("uri", "")
-                if not video_uri:
-                    return ""
-                sep = "&" if "?" in video_uri else "?"
-                dl = requests.get(f"{video_uri}{sep}key={GEMINI_API_KEY}", timeout=45)
-                if dl.status_code == 200 and dl.content:
+                b64_vid = videos[0].get("bytesBase64Encoded", "")
+                if b64_vid:
+                    vid_bytes = base64.b64decode(b64_vid)
                     return upload_to_supabase_safe(
-                        "videos-editados", f"{codigo}/story_pro_{idx}.mp4", dl.content, "video/mp4"
+                        "videos-editados", f"{codigo}/story_pro_{idx}.mp4", vid_bytes, "video/mp4"
                     )
                 return ""
     except Exception as err:
-        print(f"[{codigo}] Gemini video exception: {err}", flush=True)
+        print(f"[{codigo}] Vertex Veo exception: {err}", flush=True)
     return ""
 
 
@@ -360,7 +391,7 @@ def generate_story_layered_scenes(
         rendered_items = [f.result() for f in futures]
 
     video_urls = [""] * len(raw_scenes)
-    if animate_pro and GEMINI_API_KEY and raw_scenes:
+    if animate_pro and GCP_PROJECT_ID and raw_scenes:
         candidate_indices = [
             i for i, sc in enumerate(raw_scenes)
             if (sc.get("shotType") or "").upper() in {"WIDE_EXTERIOR", "INTERIOR_ACTION", "SIDE_CUTAWAY"}
