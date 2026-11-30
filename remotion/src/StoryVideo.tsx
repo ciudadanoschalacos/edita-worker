@@ -480,12 +480,12 @@ const EditorialOverlayBadge: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: '36%',
+          top: isVertical ? '23%' : '18%',
           left: '50%',
           transform: `translate(-50%, ${bob}px) scale(${0.6 + 0.4 * enter})`,
           opacity: enter,
           fontFamily: antonFont,
-          fontSize: isVertical ? 180 : 130,
+          fontSize: isVertical ? 170 : 120,
           color: '#facc15',
           WebkitTextStroke: '6px #0f172a',
           paintOrder: 'stroke fill',
