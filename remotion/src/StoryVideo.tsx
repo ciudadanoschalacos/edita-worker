@@ -42,18 +42,16 @@ export interface StorySceneItem {
   weather?: 'none' | 'rain' | 'sun';
   overlayType?:
     | 'none'
-    | 'pour_stream'
-    | 'flood_waves'
-    | 'level_gauge'
-    | 'clock'
+    | 'parts_stack'
     | 'arrows'
     | 'billboard'
+    | 'level_gauge'
+    | 'flood_waves'
     | 'year_badge'
-    | 'alert_icon'
-    | 'season_tag'
     | 'label'
-    | 'question_mark';
+    | 'alert_icon';
   overlayText?: string;
+  overlayItems?: string[];
   gaugeLabel?: string;
   stampText?: string;
   highlightWords?: string[];
@@ -69,7 +67,7 @@ export interface StoryVideoProps {
 }
 
 const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
-  const drops = Array.from({ length: 42 }).map((_, i) => {
+  const drops = Array.from({ length: 40 }).map((_, i) => {
     const x = (i * 29) % 105;
     const speed = 24 + (i % 6) * 5;
     const y = ((frame * speed + i * 53) % 118) - 12;
@@ -81,7 +79,7 @@ const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
           left: `${x}%`,
           top: `${y}%`,
           width: i % 3 === 0 ? 3 : 2,
-          height: i % 2 === 0 ? 48 : 32,
+          height: i % 2 === 0 ? 46 : 30,
           backgroundColor: 'rgba(224, 242, 254, 0.72)',
           borderRadius: 99,
           transform: 'rotate(14deg)',
@@ -112,8 +110,8 @@ const SunRaysOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => {
         position: 'absolute',
         top: -90,
         right: -90,
-        width: 320,
-        height: 320,
+        width: 310,
+        height: 310,
         pointerEvents: 'none',
         zIndex: 24,
         transform: `rotate(${rot}deg)`,
@@ -131,7 +129,7 @@ const AnimatedWaterWaves: React.FC<{ localFrame: number; durFrames: number }> = 
   localFrame,
   durFrames,
 }) => {
-  const risePct = interpolate(localFrame, [0, durFrames], [10, 26], {
+  const risePct = interpolate(localFrame, [0, durFrames], [10, 22], {
     extrapolateRight: 'clamp',
   });
   const shift1 = (localFrame * 6) % 360;
@@ -202,7 +200,7 @@ const LevelGaugeOverlay: React.FC<{
   durFrames: number;
   label?: string;
 }> = ({ localFrame, durFrames, label }) => {
-  const waterHeightPct = interpolate(localFrame, [6, Math.max(24, durFrames - 12)], [14, 44], {
+  const waterHeightPct = interpolate(localFrame, [6, Math.max(24, durFrames - 12)], [14, 42], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -287,25 +285,109 @@ const FlowArrowsOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => 
     <div
       style={{
         position: 'absolute',
-        inset: 0,
+        top: '28%',
+        left: 0,
+        right: 0,
         pointerEvents: 'none',
         zIndex: 32,
         display: 'flex',
-        alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <svg viewBox="0 0 600 300" style={{ width: '82%', maxWidth: 620 }}>
+      <svg viewBox="0 0 600 160" style={{ width: '78%', maxWidth: 580 }}>
         <path
-          d="M 80 150 L 490 150"
-          stroke="#ef4444"
+          d="M 80 80 L 490 80"
+          stroke="#facc15"
           strokeWidth="12"
           strokeLinecap="round"
           strokeDasharray="28 18"
           strokeDashoffset={-dash}
         />
-        <polygon points="520,150 475,122 475,178" fill="#ef4444" />
+        <polygon points="520,80 475,54 475,106" fill="#facc15" />
       </svg>
+    </div>
+  );
+};
+
+const PartsStackOverlay: React.FC<{
+  items: string[];
+  localFrame: number;
+  fps: number;
+  isVertical: boolean;
+}> = ({ items, localFrame, fps, isVertical }) => {
+  if (!items || items.length === 0) return null;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: isVertical ? 140 : 60,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+        width: isVertical ? '82%' : '52%',
+        zIndex: 35,
+        pointerEvents: 'none',
+      }}
+    >
+      {items.slice(0, 3).map((item, idx) => {
+        const startF = idx * Math.round(fps * 0.55);
+        const pop = spring({
+          frame: Math.max(0, localFrame - startF),
+          fps,
+          config: { damping: 13, stiffness: 175 },
+        });
+        if (localFrame < startF) return null;
+
+        return (
+          <div
+            key={idx}
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.9)',
+              border: '3px solid #facc15',
+              borderRadius: 16,
+              padding: '12px 22px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 14,
+              transform: `translateY(${(1 - pop) * -22}px) scale(${0.92 + 0.08 * pop})`,
+              opacity: pop,
+              boxShadow: '0 14px 32px rgba(0,0,0,0.42)',
+            }}
+          >
+            <span
+              style={{
+                backgroundColor: '#facc15',
+                color: '#0f172a',
+                fontFamily: antonFont,
+                fontSize: 24,
+                width: 36,
+                height: 36,
+                borderRadius: 999,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              {idx + 1}
+            </span>
+            <span
+              style={{
+                color: '#ffffff',
+                fontWeight: 800,
+                fontSize: isVertical ? 28 : 22,
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              {item}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -313,17 +395,29 @@ const FlowArrowsOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => 
 const EditorialOverlayBadge: React.FC<{
   type: StorySceneItem['overlayType'];
   text?: string;
+  items?: string[];
   localFrame: number;
   fps: number;
   isVertical: boolean;
-}> = ({ type, text, localFrame, fps, isVertical }) => {
+}> = ({ type, text, items, localFrame, fps, isVertical }) => {
   const enter = spring({
-    frame: Math.max(0, localFrame - 4),
+    frame: Math.max(0, localFrame - 3),
     fps,
     config: { damping: 13, stiffness: 170 },
   });
 
   if (!type || type === 'none') return null;
+
+  if (type === 'parts_stack' && items && items.length > 0) {
+    return (
+      <PartsStackOverlay
+        items={items}
+        localFrame={localFrame}
+        fps={fps}
+        isVertical={isVertical}
+      />
+    );
+  }
 
   if (type === 'arrows') {
     return <FlowArrowsOverlay localFrame={localFrame} />;
@@ -334,25 +428,25 @@ const EditorialOverlayBadge: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: isVertical ? '25%' : '20%',
+          top: isVertical ? 140 : 60,
           left: '50%',
           transform: `translate(-50%, 0) scale(${0.85 + 0.15 * enter})`,
           opacity: enter,
-          backgroundColor: '#ffffff',
-          border: '5px solid #1e293b',
+          backgroundColor: '#0f172a',
+          border: '4px solid #facc15',
           borderRadius: 18,
-          padding: '16px 32px',
-          boxShadow: '0 18px 40px rgba(0,0,0,0.35)',
+          padding: '14px 30px',
+          boxShadow: '0 18px 40px rgba(0,0,0,0.42)',
           zIndex: 35,
           textAlign: 'center',
-          maxWidth: '82%',
+          maxWidth: '84%',
         }}
       >
         <div
           style={{
             fontFamily: antonFont,
             fontSize: isVertical ? 46 : 36,
-            color: '#0f172a',
+            color: '#facc15',
             textTransform: 'uppercase',
             letterSpacing: 1,
           }}
@@ -363,27 +457,21 @@ const EditorialOverlayBadge: React.FC<{
     );
   }
 
-  if (
-    (type === 'year_badge' ||
-      type === 'season_tag' ||
-      type === 'label' ||
-      type === 'clock') &&
-    text
-  ) {
+  if ((type === 'year_badge' || type === 'label') && text) {
     return (
       <div
         style={{
           position: 'absolute',
-          top: isVertical ? 260 : 140,
+          top: isVertical ? 130 : 54,
           left: '50%',
           transform: `translateX(-50%) scale(${0.85 + 0.15 * enter})`,
           opacity: enter,
-          backgroundColor: type === 'year_badge' ? '#0f172a' : '#2563eb',
+          backgroundColor: 'rgba(15, 23, 42, 0.9)',
           border: '3px solid #ffffff',
           color: '#ffffff',
           fontFamily: antonFont,
-          fontSize: isVertical ? 40 : 30,
-          padding: '8px 26px',
+          fontSize: isVertical ? 38 : 28,
+          padding: '8px 24px',
           borderRadius: 999,
           letterSpacing: 1.5,
           textTransform: 'uppercase',
@@ -402,7 +490,7 @@ const EditorialOverlayBadge: React.FC<{
       <div
         style={{
           position: 'absolute',
-          bottom: isVertical ? 140 : 50,
+          top: isVertical ? 140 : 60,
           left: '50%',
           transform: `translateX(-50%) scale(${enter * pulse})`,
           display: 'flex',
@@ -414,8 +502,8 @@ const EditorialOverlayBadge: React.FC<{
       >
         <div
           style={{
-            width: 78,
-            height: 78,
+            width: 74,
+            height: 74,
             borderRadius: 20,
             backgroundColor: '#facc15',
             border: '4px solid #0f172a',
@@ -423,7 +511,7 @@ const EditorialOverlayBadge: React.FC<{
             alignItems: 'center',
             justifyContent: 'center',
             fontFamily: antonFont,
-            fontSize: 52,
+            fontSize: 50,
             color: '#0f172a',
             boxShadow: '0 12px 30px rgba(0,0,0,0.4)',
           }}
@@ -445,31 +533,6 @@ const EditorialOverlayBadge: React.FC<{
             {text}
           </span>
         )}
-      </div>
-    );
-  }
-
-  if (type === 'question_mark') {
-    const bob = Math.sin(localFrame / 8) * 10;
-    return (
-      <div
-        style={{
-          position: 'absolute',
-          top: isVertical ? '23%' : '18%',
-          left: '50%',
-          transform: `translate(-50%, ${bob}px) scale(${0.6 + 0.4 * enter})`,
-          opacity: enter,
-          fontFamily: antonFont,
-          fontSize: isVertical ? 170 : 120,
-          color: '#facc15',
-          WebkitTextStroke: '6px #0f172a',
-          paintOrder: 'stroke fill',
-          textShadow: '0 16px 35px rgba(0,0,0,0.45)',
-          zIndex: 36,
-          pointerEvents: 'none',
-        }}
-      >
-        ?
       </div>
     );
   }
@@ -503,9 +566,9 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
   const localFrame = activeScene
     ? Math.max(0, Math.round((currentTime - activeScene.start) * fps))
     : 0;
-  const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
+  const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 75;
 
-  // Alterna dinámicamente dirección de cámara por escena (zoom in, zoom out, pan)
+  // Movimiento de cámara rápido y dinámico alternado por corte
   const mode = resolvedIndex % 3;
   let bgScale = 1.08;
   let bgX = 0;
@@ -518,9 +581,8 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     bgX = interpolate(localFrame, [0, sceneDurFrames], [-26, 26], { extrapolateRight: 'clamp' });
   }
 
-  // Destello suave de transición en los primeros 6 frames de cada escena
   const cutFlash =
-    localFrame < 6 ? interpolate(localFrame, [0, 6], [0.22, 0], { extrapolateRight: 'clamp' }) : 0;
+    localFrame < 5 ? interpolate(localFrame, [0, 5], [0.2, 0], { extrapolateRight: 'clamp' }) : 0;
 
   const heroEnter = spring({
     frame: localFrame,
@@ -548,18 +610,19 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
   }
 
   const stampEnter = spring({
-    frame: Math.max(0, localFrame - 10),
+    frame: Math.max(0, localFrame - 8),
     fps,
     config: { damping: 10, stiffness: 210 },
   });
   const impactShake =
-    localFrame >= 10 && localFrame <= 18
-      ? Math.sin(localFrame * 3.5) * (18 - localFrame) * 1.1
+    localFrame >= 8 && localFrame <= 16
+      ? Math.sin(localFrame * 3.5) * (16 - localFrame) * 1.1
       : 0;
 
+  // Subtítulos en bloques de 3 palabras en la zona inferior (estilo Short de referencia)
   const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end + 0.2);
-  const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 4) : -1;
-  const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 4, chunkIndex * 4 + 4) : [];
+  const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 3) : -1;
+  const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 3, chunkIndex * 3 + 3) : [];
 
   const highlightSet = new Set(
     (activeScene?.highlightWords || []).map((w) =>
@@ -602,9 +665,9 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
           style={{
             position: 'absolute',
             left: `${activeScene.heroX ?? 50}%`,
-            top: `${activeScene.heroY ?? 64}%`,
-            width: `${Math.round((activeScene.heroScale ?? 0.56) * (isVertical ? 1080 : 1200))}px`,
-            height: `${Math.round((activeScene.heroScale ?? 0.56) * (isVertical ? 1080 : 1200))}px`,
+            top: `${activeScene.heroY ?? 48}%`,
+            width: `${Math.round((activeScene.heroScale ?? 0.50) * (isVertical ? 1080 : 1200))}px`,
+            height: `${Math.round((activeScene.heroScale ?? 0.50) * (isVertical ? 1080 : 1200))}px`,
             transform: heroTransform,
             opacity: heroEnter,
             pointerEvents: 'none',
@@ -638,6 +701,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
       <EditorialOverlayBadge
         type={activeScene?.overlayType}
         text={activeScene?.overlayText}
+        items={activeScene?.overlayItems}
         localFrame={localFrame}
         fps={fps}
         isVertical={isVertical}
@@ -656,7 +720,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
       <AbsoluteFill
         style={{
           background:
-            'linear-gradient(180deg, rgba(9,9,11,0.18) 0%, rgba(9,9,11,0) 25%, rgba(9,9,11,0) 80%, rgba(9,9,11,0.22) 100%)',
+            'linear-gradient(180deg, rgba(9,9,11,0.12) 0%, rgba(9,9,11,0) 30%, rgba(9,9,11,0) 68%, rgba(9,9,11,0.45) 100%)',
           pointerEvents: 'none',
           zIndex: 33,
         }}
@@ -679,24 +743,25 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
           style={{
             height: '100%',
             width: `${globalProgress}%`,
-            backgroundColor: '#ef4444',
+            backgroundColor: '#facc15',
           }}
         />
       </div>
 
+      {/* Subtítulos inferiores limpios estilo Short (blanco + contorno negro + palabra activa en amarillo) */}
       {currentChunk.length > 0 && (
         <div
           style={{
             position: 'absolute',
-            top: isVertical ? 120 : 54,
+            bottom: isVertical ? '22%' : '12%',
             left: 44,
             right: 44,
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 10,
-            zIndex: 40,
+            gap: 12,
+            zIndex: 42,
           }}
         >
           {currentChunk.map((w, i) => {
@@ -705,28 +770,20 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
               .toLowerCase()
               .replace(/[.,!?¡¿"']/g, '')
               .trim();
-            const isKey = highlightSet.has(cleanWord);
+            const isKey = highlightSet.has(cleanWord) || /\d/.test(cleanWord);
 
             return (
               <span
                 key={i}
                 style={{
-                  color: isActive && !isKey ? '#facc15' : '#ffffff',
+                  color: isActive || isKey ? '#facc15' : '#ffffff',
                   fontWeight: 800,
-                  fontSize: isVertical ? 54 : 42,
+                  fontSize: isVertical ? 60 : 46,
                   lineHeight: 1.15,
-                  padding: isKey ? '2px 16px' : '2px 6px',
-                  borderRadius: 14,
-                  backgroundColor: isKey
-                    ? '#ef4444'
-                    : isActive
-                    ? 'rgba(15, 23, 42, 0.82)'
-                    : 'transparent',
-                  border: isKey ? '3px solid #ffffff' : '3px solid transparent',
-                  WebkitTextStroke: isKey ? '0px' : '2.5px #09090b',
+                  WebkitTextStroke: '3.5px #09090b',
                   paintOrder: 'stroke fill',
-                  textShadow: '0 4px 10px rgba(0,0,0,0.65)',
-                  transform: `scale(${isActive ? 1.06 : 1})`,
+                  textShadow: '0 6px 16px rgba(0, 0, 0, 0.85)',
+                  transform: `scale(${isActive ? 1.09 : 1})`,
                 }}
               >
                 {w.word.trim()}
@@ -736,16 +793,17 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </div>
       )}
 
+      {/* Sello de impacto rojo con rebote */}
       {activeScene?.stampText && (
         <div
           style={{
             position: 'absolute',
-            bottom: isVertical ? 230 : 90,
+            top: isVertical ? '22%' : '18%',
             left: '50%',
             transform: `translateX(-50%) rotate(-4deg) scale(${0.4 + 0.6 * stampEnter})`,
             opacity: stampEnter,
             border: '6px solid #ef4444',
-            backgroundColor: 'rgba(15, 23, 42, 0.9)',
+            backgroundColor: 'rgba(15, 23, 42, 0.92)',
             color: '#ef4444',
             fontFamily: antonFont,
             fontSize: isVertical ? 64 : 48,
