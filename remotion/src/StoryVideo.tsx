@@ -39,8 +39,6 @@ export interface StorySceneItem {
   heroX?: number;
   heroY?: number;
   heroScale?: number;
-  actorType?: 'character' | 'none';
-  actorMood?: 'curious' | 'worried' | 'alert' | 'happy';
   weather?: 'none' | 'rain' | 'sun';
   overlayType?:
     | 'none'
@@ -69,159 +67,6 @@ export interface StoryVideoProps {
   words: WordItem[];
   scenes: StorySceneItem[];
 }
-
-const AnimatedCharacter: React.FC<{
-  localFrame: number;
-  fps: number;
-  mood: 'curious' | 'worried' | 'alert' | 'happy';
-  isSpeaking: boolean;
-  isVertical: boolean;
-}> = ({ localFrame, fps, mood, isSpeaking, isVertical }) => {
-  const enter = spring({
-    frame: Math.max(0, localFrame - 3),
-    fps,
-    config: { damping: 12, stiffness: 140 },
-  });
-
-  // Parpadeo natural cada ~65 frames
-  const blinkCycle = localFrame % 68;
-  const eyeScaleY = blinkCycle === 40 || blinkCycle === 41 ? 0.1 : 1;
-
-  // Respiración y gesticulación de brazos al hablar
-  const bodyBob = Math.sin(localFrame / 9) * 5;
-  const armWave = isSpeaking
-    ? Math.sin(localFrame / 3.5) * 18
-    : Math.sin(localFrame / 14) * 5;
-  const mouthOpen = isSpeaking ? 5 + Math.abs(Math.sin(localFrame / 2.2)) * 8 : 2;
-
-  const shirtColor =
-    mood === 'alert' || mood === 'worried'
-      ? '#ef4444'
-      : mood === 'happy'
-      ? '#10b981'
-      : '#2563eb';
-
-  const browAngle =
-    mood === 'worried' ? -14 : mood === 'alert' ? 16 : mood === 'happy' ? -6 : 0;
-
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        bottom: isVertical ? -18 : -24,
-        right: isVertical ? 24 : 56,
-        width: isVertical ? 290 : 250,
-        height: isVertical ? 340 : 290,
-        transform: `translateY(${(1 - enter) * 140 + bodyBob}px)`,
-        opacity: enter,
-        pointerEvents: 'none',
-        zIndex: 37,
-        filter: 'drop-shadow(0 14px 24px rgba(15, 23, 42, 0.35))',
-      }}
-    >
-      <svg viewBox="0 0 260 300" style={{ width: '100%', height: '100%' }}>
-        {/* Brazo izquierdo articulado */}
-        <g transform={`rotate(${-15 + armWave} 78 190)`}>
-          <rect x="44" y="182" width="38" height="72" rx="19" fill={shirtColor} stroke="#0f172a" strokeWidth="4" />
-          <circle cx="63" cy="252" r="14" fill="#fed7aa" stroke="#0f172a" strokeWidth="4" />
-        </g>
-
-        {/* Brazo derecho articulado */}
-        <g transform={`rotate(${15 - armWave} 182 190)`}>
-          <rect x="178" y="182" width="38" height="72" rx="19" fill={shirtColor} stroke="#0f172a" strokeWidth="4" />
-          <circle cx="197" cy="252" r="14" fill="#fed7aa" stroke="#0f172a" strokeWidth="4" />
-        </g>
-
-        {/* Torso */}
-        <path
-          d="M 72 180 Q 130 162 188 180 L 200 295 L 60 295 Z"
-          fill={shirtColor}
-          stroke="#0f172a"
-          strokeWidth="4.5"
-        />
-
-        {/* Cuello */}
-        <rect x="114" y="145" width="32" height="32" rx="10" fill="#fdba74" stroke="#0f172a" strokeWidth="4" />
-
-        {/* Cabeza estilizada */}
-        <circle cx="130" cy="104" r="56" fill="#fed7aa" stroke="#0f172a" strokeWidth="4.5" />
-
-        {/* Cabello moderno */}
-        <path
-          d="M 74 96 C 72 52, 188 52, 186 96 C 174 72, 92 72, 74 96 Z"
-          fill="#1e293b"
-          stroke="#0f172a"
-          strokeWidth="4"
-        />
-
-        {/* Ojos grandes expresivos con parpadeo */}
-        <g transform={`translate(108, 104) scale(1, ${eyeScaleY})`}>
-          <circle cx="0" cy="0" r="12" fill="#ffffff" stroke="#0f172a" strokeWidth="3.5" />
-          <circle cx="2" cy="0" r="6" fill="#0f172a" />
-          <circle cx="4" cy="-3" r="2.2" fill="#ffffff" />
-        </g>
-        <g transform={`translate(152, 104) scale(1, ${eyeScaleY})`}>
-          <circle cx="0" cy="0" r="12" fill="#ffffff" stroke="#0f172a" strokeWidth="3.5" />
-          <circle cx="2" cy="0" r="6" fill="#0f172a" />
-          <circle cx="4" cy="-3" r="2.2" fill="#ffffff" />
-        </g>
-
-        {/* Cejas expresivas */}
-        <line
-          x1="94"
-          y1="86"
-          x2="120"
-          y2="86"
-          stroke="#0f172a"
-          strokeWidth="4.5"
-          strokeLinecap="round"
-          transform={`rotate(${browAngle} 107 86)`}
-        />
-        <line
-          x1="140"
-          y1="86"
-          x2="166"
-          y2="86"
-          stroke="#0f172a"
-          strokeWidth="4.5"
-          strokeLinecap="round"
-          transform={`rotate(${-browAngle} 153 86)`}
-        />
-
-        {/* Boca animada según emoción y habla */}
-        {mood === 'happy' ? (
-          <path
-            d={`M 116 128 Q 130 ${136 + mouthOpen} 144 128`}
-            fill={isSpeaking ? '#991b1b' : 'none'}
-            stroke="#0f172a"
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-        ) : mood === 'worried' || mood === 'alert' ? (
-          <ellipse
-            cx="130"
-            cy="132"
-            rx="10"
-            ry={Math.max(4, mouthOpen * 0.7)}
-            fill="#991b1b"
-            stroke="#0f172a"
-            strokeWidth="3.5"
-          />
-        ) : (
-          <ellipse
-            cx="130"
-            cy="131"
-            rx="9"
-            ry={Math.max(3, mouthOpen * 0.65)}
-            fill="#991b1b"
-            stroke="#0f172a"
-            strokeWidth="3.5"
-          />
-        )}
-      </svg>
-    </div>
-  );
-};
 
 const RainAndLightningOverlay: React.FC<{ frame: number }> = ({ frame }) => {
   const drops = Array.from({ length: 42 }).map((_, i) => {
@@ -277,64 +122,6 @@ const SunRaysOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => {
       <svg viewBox="0 0 200 200" style={{ width: '100%', height: '100%' }}>
         <circle cx="100" cy="100" r="44" fill="#fde047" opacity={0.9} />
         <circle cx="100" cy="100" r="66" fill="#fef08a" opacity={0.32} />
-      </svg>
-    </div>
-  );
-};
-
-const PouringStreamOverlay: React.FC<{
-  localFrame: number;
-  heroX: number;
-  heroY: number;
-}> = ({ localFrame, heroX, heroY }) => {
-  const flowOffset = (localFrame * 9) % 40;
-  const ripple1 = (localFrame % 36) / 36;
-  const ripple2 = ((localFrame + 18) % 36) / 36;
-
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: `${heroX}%`,
-        top: `${heroY}%`,
-        transform: 'translate(-50%, -50%)',
-        width: 540,
-        height: 540,
-        pointerEvents: 'none',
-        zIndex: 32,
-      }}
-    >
-      <svg viewBox="0 0 1000 1000" style={{ width: '100%', height: '100%' }}>
-        <path
-          d="M 465 370 Q 438 490 462 615"
-          fill="none"
-          stroke="#e0f2fe"
-          strokeWidth="12"
-          strokeLinecap="round"
-          strokeDasharray="24 26"
-          strokeDashoffset={-flowOffset}
-          opacity={0.88}
-        />
-        <ellipse
-          cx={485}
-          cy={635}
-          rx={35 + ripple1 * 125}
-          ry={12 + ripple1 * 42}
-          fill="none"
-          stroke="#e0f2fe"
-          strokeWidth={4 * (1 - ripple1)}
-          opacity={0.9 * (1 - ripple1)}
-        />
-        <ellipse
-          cx={485}
-          cy={635}
-          rx={35 + ripple2 * 125}
-          ry={12 + ripple2 * 42}
-          fill="none"
-          stroke="#7dd3fc"
-          strokeWidth={4 * (1 - ripple2)}
-          opacity={0.9 * (1 - ripple2)}
-        />
       </svg>
     </div>
   );
@@ -494,6 +281,35 @@ const LevelGaugeOverlay: React.FC<{
   );
 };
 
+const FlowArrowsOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => {
+  const dash = (localFrame * 8) % 60;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        inset: 0,
+        pointerEvents: 'none',
+        zIndex: 32,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <svg viewBox="0 0 600 300" style={{ width: '82%', maxWidth: 620 }}>
+        <path
+          d="M 80 150 L 490 150"
+          stroke="#ef4444"
+          strokeWidth="12"
+          strokeLinecap="round"
+          strokeDasharray="28 18"
+          strokeDashoffset={-dash}
+        />
+        <polygon points="520,150 475,122 475,178" fill="#ef4444" />
+      </svg>
+    </div>
+  );
+};
+
 const EditorialOverlayBadge: React.FC<{
   type: StorySceneItem['overlayType'];
   text?: string;
@@ -508,6 +324,10 @@ const EditorialOverlayBadge: React.FC<{
   });
 
   if (!type || type === 'none') return null;
+
+  if (type === 'arrows') {
+    return <FlowArrowsOverlay localFrame={localFrame} />;
+  }
 
   if (type === 'billboard' && text) {
     return (
@@ -674,18 +494,33 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     extrapolateRight: 'clamp',
   });
 
-  const activeScene =
-    scenes.find((s) => currentTime >= s.start && currentTime < s.start + s.duration) ||
-    scenes[scenes.length - 1];
+  const activeSceneIndex = scenes.findIndex(
+    (s) => currentTime >= s.start && currentTime < s.start + s.duration
+  );
+  const resolvedIndex = activeSceneIndex >= 0 ? activeSceneIndex : scenes.length - 1;
+  const activeScene = scenes[resolvedIndex];
 
   const localFrame = activeScene
     ? Math.max(0, Math.round((currentTime - activeScene.start) * fps))
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 90;
 
-  const bgScale = interpolate(localFrame, [0, sceneDurFrames], [1.03, 1.12], {
-    extrapolateRight: 'clamp',
-  });
+  // Alterna dinámicamente dirección de cámara por escena (zoom in, zoom out, pan)
+  const mode = resolvedIndex % 3;
+  let bgScale = 1.08;
+  let bgX = 0;
+  if (mode === 0) {
+    bgScale = interpolate(localFrame, [0, sceneDurFrames], [1.03, 1.15], { extrapolateRight: 'clamp' });
+  } else if (mode === 1) {
+    bgScale = interpolate(localFrame, [0, sceneDurFrames], [1.15, 1.04], { extrapolateRight: 'clamp' });
+  } else {
+    bgScale = 1.12;
+    bgX = interpolate(localFrame, [0, sceneDurFrames], [-26, 26], { extrapolateRight: 'clamp' });
+  }
+
+  // Destello suave de transición en los primeros 6 frames de cada escena
+  const cutFlash =
+    localFrame < 6 ? interpolate(localFrame, [0, 6], [0.22, 0], { extrapolateRight: 'clamp' }) : 0;
 
   const heroEnter = spring({
     frame: localFrame,
@@ -723,7 +558,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
       : 0;
 
   const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end + 0.2);
-  const isSpeaking = activeIdx >= 0;
   const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 4) : -1;
   const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 4, chunkIndex * 4 + 4) : [];
 
@@ -755,7 +589,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
               width: '100%',
               height: '100%',
               objectFit: 'cover',
-              transform: `scale(${bgScale}) translateY(${impactShake}px)`,
+              transform: `scale(${bgScale}) translate(${bgX}px, ${impactShake}px)`,
             }}
           />
         </AbsoluteFill>
@@ -789,25 +623,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         </div>
       )}
 
-      {/* Actor vectorial SVG animado a 30 fps estilo Kurzgesagt */}
-      {activeScene?.actorType === 'character' && !activeScene?.heroUrl && (
-        <AnimatedCharacter
-          localFrame={localFrame}
-          fps={fps}
-          mood={activeScene.actorMood || 'curious'}
-          isSpeaking={isSpeaking}
-          isVertical={isVertical}
-        />
-      )}
-
-      {(activeScene?.overlayType === 'pour_stream' || activeScene?.heroMotion === 'tilt_pour') && (
-        <PouringStreamOverlay
-          localFrame={localFrame}
-          heroX={activeScene.heroX ?? 50}
-          heroY={activeScene.heroY ?? 64}
-        />
-      )}
-
       {(activeScene?.overlayType === 'flood_waves' || activeScene?.weather === 'rain') && (
         <AnimatedWaterWaves localFrame={localFrame} durFrames={sceneDurFrames} />
       )}
@@ -827,6 +642,16 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         fps={fps}
         isVertical={isVertical}
       />
+
+      {cutFlash > 0 && (
+        <AbsoluteFill
+          style={{
+            backgroundColor: `rgba(255, 255, 255, ${cutFlash})`,
+            pointerEvents: 'none',
+            zIndex: 38,
+          }}
+        />
+      )}
 
       <AbsoluteFill
         style={{
