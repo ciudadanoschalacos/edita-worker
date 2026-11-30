@@ -200,7 +200,7 @@ const LevelGaugeOverlay: React.FC<{
   durFrames: number;
   label?: string;
 }> = ({ localFrame, durFrames, label }) => {
-  const waterHeightPct = interpolate(localFrame, [6, Math.max(24, durFrames - 12)], [14, 42], {
+  const waterHeightPct = interpolate(localFrame, [6, Math.max(24, durFrames - 12)], [12, 34], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -243,7 +243,7 @@ const LevelGaugeOverlay: React.FC<{
           right: 0,
           bottom: 0,
           background:
-            'linear-gradient(180deg, rgba(14, 165, 233, 0.6) 0%, rgba(2, 132, 199, 0.82) 100%)',
+            'linear-gradient(180deg, rgba(14, 165, 233, 0.55) 0%, rgba(2, 132, 199, 0.78) 100%)',
         }}
       />
 
@@ -253,7 +253,7 @@ const LevelGaugeOverlay: React.FC<{
           top: 0,
           left: 36,
           right: 36,
-          borderTop: '4px dashed #ffffff',
+          borderTop: '4px dashed #facc15',
           display: 'flex',
           justifyContent: 'flex-end',
         }}
@@ -261,50 +261,69 @@ const LevelGaugeOverlay: React.FC<{
         <div
           style={{
             marginTop: -22,
-            backgroundColor: '#ef4444',
-            border: '3px solid #ffffff',
-            color: '#ffffff',
+            backgroundColor: '#0f172a',
+            border: '3px solid #facc15',
+            color: '#facc15',
             fontWeight: 800,
             fontSize: 24,
             padding: '6px 16px',
             borderRadius: 12,
-            boxShadow: '0 8px 20px rgba(0,0,0,0.4)',
+            boxShadow: '0 8px 20px rgba(0,0,0,0.45)',
             letterSpacing: 0.5,
+            textTransform: 'uppercase',
           }}
         >
-          {label || 'NIVEL CRÍTICO'}
+          {label || 'NIVEL DEL MAR'}
         </div>
       </div>
     </div>
   );
 };
 
-const FlowArrowsOverlay: React.FC<{ localFrame: number }> = ({ localFrame }) => {
-  const dash = (localFrame * 8) % 60;
+const GroundReferenceLineOverlay: React.FC<{
+  localFrame: number;
+  label?: string;
+}> = ({ localFrame, label }) => {
+  const lineScale = interpolate(localFrame, [0, 14], [0, 1], { extrapolateRight: 'clamp' });
   return (
     <div
       style={{
         position: 'absolute',
-        top: '28%',
-        left: 0,
-        right: 0,
+        bottom: '22%',
+        left: 44,
+        right: 44,
         pointerEvents: 'none',
         zIndex: 32,
         display: 'flex',
-        justifyContent: 'center',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
       }}
     >
-      <svg viewBox="0 0 600 160" style={{ width: '78%', maxWidth: 580 }}>
-        <path
-          d="M 80 80 L 490 80"
-          stroke="#facc15"
-          strokeWidth="12"
-          strokeLinecap="round"
-          strokeDasharray="28 18"
-          strokeDashoffset={-dash}
-        />
-        <polygon points="520,80 475,54 475,106" fill="#facc15" />
-      </svg>
+      {label && (
+        <div
+          style={{
+            marginBottom: 8,
+            backgroundColor: 'rgba(15, 23, 42, 0.9)',
+            border: '2.5px solid #facc15',
+            color: '#facc15',
+            fontWeight: 800,
+            fontSize: 22,
+            padding: '5px 14px',
+            borderRadius: 10,
+            textTransform: 'uppercase',
+            opacity: lineScale,
+          }}
+        >
+          {label}
+        </div>
+      )}
+      <div
+        style={{
+          width: `${lineScale * 100}%`,
+          borderTop: '4px dashed #facc15',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.5)',
+        }}
+      />
     </div>
   );
 };
@@ -321,7 +340,7 @@ const PartsStackOverlay: React.FC<{
     <div
       style={{
         position: 'absolute',
-        top: isVertical ? 140 : 60,
+        top: isVertical ? 255 : 145,
         left: '50%',
         transform: 'translateX(-50%)',
         display: 'flex',
@@ -420,7 +439,7 @@ const EditorialOverlayBadge: React.FC<{
   }
 
   if (type === 'arrows') {
-    return <FlowArrowsOverlay localFrame={localFrame} />;
+    return <GroundReferenceLineOverlay localFrame={localFrame} label={text} />;
   }
 
   if (type === 'billboard' && text) {
@@ -428,7 +447,7 @@ const EditorialOverlayBadge: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: isVertical ? 140 : 60,
+          top: isVertical ? 255 : 145,
           left: '50%',
           transform: `translate(-50%, 0) scale(${0.85 + 0.15 * enter})`,
           opacity: enter,
@@ -462,7 +481,7 @@ const EditorialOverlayBadge: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: isVertical ? 130 : 54,
+          top: isVertical ? 250 : 140,
           left: '50%',
           transform: `translateX(-50%) scale(${0.85 + 0.15 * enter})`,
           opacity: enter,
@@ -490,7 +509,7 @@ const EditorialOverlayBadge: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: isVertical ? 140 : 60,
+          top: isVertical ? 255 : 145,
           left: '50%',
           transform: `translateX(-50%) scale(${enter * pulse})`,
           display: 'flex',
@@ -568,7 +587,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
     : 0;
   const sceneDurFrames = activeScene ? Math.max(1, Math.round(activeScene.duration * fps)) : 75;
 
-  // Movimiento de cámara rápido y dinámico alternado por corte
   const mode = resolvedIndex % 3;
   let bgScale = 1.08;
   let bgX = 0;
@@ -619,7 +637,6 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
       ? Math.sin(localFrame * 3.5) * (16 - localFrame) * 1.1
       : 0;
 
-  // Subtítulos en bloques de 3 palabras en la zona inferior (estilo Short de referencia)
   const activeIdx = words.findIndex((w) => currentTime >= w.start && currentTime <= w.end + 0.2);
   const chunkIndex = activeIdx >= 0 ? Math.floor(activeIdx / 3) : -1;
   const currentChunk = chunkIndex >= 0 ? words.slice(chunkIndex * 3, chunkIndex * 3 + 3) : [];
@@ -665,7 +682,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
           style={{
             position: 'absolute',
             left: `${activeScene.heroX ?? 50}%`,
-            top: `${activeScene.heroY ?? 48}%`,
+            top: `${activeScene.heroY ?? 54}%`,
             width: `${Math.round((activeScene.heroScale ?? 0.50) * (isVertical ? 1080 : 1200))}px`,
             height: `${Math.round((activeScene.heroScale ?? 0.50) * (isVertical ? 1080 : 1200))}px`,
             transform: heroTransform,
@@ -717,10 +734,11 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       )}
 
+      {/* Viñeta ligera superior para legibilidad de subtítulos arriba */}
       <AbsoluteFill
         style={{
           background:
-            'linear-gradient(180deg, rgba(9,9,11,0.12) 0%, rgba(9,9,11,0) 30%, rgba(9,9,11,0) 68%, rgba(9,9,11,0.45) 100%)',
+            'linear-gradient(180deg, rgba(9,9,11,0.42) 0%, rgba(9,9,11,0) 28%, rgba(9,9,11,0) 78%, rgba(9,9,11,0.25) 100%)',
           pointerEvents: 'none',
           zIndex: 33,
         }}
@@ -748,12 +766,12 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         />
       </div>
 
-      {/* Subtítulos inferiores limpios estilo Short (blanco + contorno negro + palabra activa en amarillo) */}
+      {/* Subtítulos en la parte SUPERIOR para dejar libres a los personajes y la escena */}
       {currentChunk.length > 0 && (
         <div
           style={{
             position: 'absolute',
-            bottom: isVertical ? '22%' : '12%',
+            top: isVertical ? 115 : 54,
             left: 44,
             right: 44,
             display: 'flex',
@@ -778,12 +796,12 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
                 style={{
                   color: isActive || isKey ? '#facc15' : '#ffffff',
                   fontWeight: 800,
-                  fontSize: isVertical ? 60 : 46,
+                  fontSize: isVertical ? 58 : 44,
                   lineHeight: 1.15,
                   WebkitTextStroke: '3.5px #09090b',
                   paintOrder: 'stroke fill',
                   textShadow: '0 6px 16px rgba(0, 0, 0, 0.85)',
-                  transform: `scale(${isActive ? 1.09 : 1})`,
+                  transform: `scale(${isActive ? 1.08 : 1})`,
                 }}
               >
                 {w.word.trim()}
@@ -798,7 +816,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         <div
           style={{
             position: 'absolute',
-            top: isVertical ? '22%' : '18%',
+            bottom: isVertical ? 180 : 80,
             left: '50%',
             transform: `translateX(-50%) rotate(-4deg) scale(${0.4 + 0.6 * stampEnter})`,
             opacity: stampEnter,
