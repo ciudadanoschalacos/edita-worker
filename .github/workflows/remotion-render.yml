@@ -15,16 +15,20 @@ jobs:
           node-version: '22'
 
       - name: Caché de Remotion y Chromium
+        id: cache-remotion
         uses: actions/cache@v4
         with:
           path: |
             remotion/node_modules
             ~/.cache/remotion
-          key: remotion-linux-${{ hashFiles('remotion/package-lock.json', 'remotion/package.json') }}
+          key: remotion-linux-v2-${{ hashFiles('remotion/package-lock.json', 'remotion/package.json') }}
 
-      - name: Instalar dependencias de Remotion
+      - name: Instalar dependencias de Remotion y asegurar navegador
+        if: steps.cache-remotion.outputs.cache-hit != 'true'
         working-directory: ./remotion
-        run: npm install
+        run: |
+          npm install
+          npx remotion browser ensure
 
       - name: Generar efectos de sonido (SFX) sutiles y base ambiental
         working-directory: ./remotion
