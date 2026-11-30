@@ -88,26 +88,26 @@ async def synthesize_tts_with_words(text: str, voice_name: str, audio_out: str) 
     return words_timing
 
 
-def group_words_into_sentences(words: list[dict]) -> list[dict]:
+def group_words_into_phrases(words: list[dict], max_words: int = 8) -> list[dict]:
     if not words:
         return []
-    sentences = []
+    phrases = []
     cur_words = []
     for idx, w in enumerate(words):
         cur_words.append(w)
         token = w["word"].strip()
         next_gap = (words[idx + 1]["start"] - w["end"]) if idx + 1 < len(words) else 1.0
-        ends_punct = bool(re.search(r"[.!?;:]$", token))
-        too_long = len(cur_words) >= 14 and (next_gap > 0.25 or token.endswith(","))
+        ends_punct = bool(re.search(r"[.!?;:,]$", token)) and len(cur_words) >= 5
+        too_long = len(cur_words) >= max_words
 
-        if ends_punct or next_gap > 0.42 or too_long or idx == len(words) - 1:
-            sentences.append({
+        if ends_punct or next_gap > 0.38 or too_long or idx == len(words) - 1:
+            phrases.append({
                 "start": cur_words[0]["start"],
                 "end": cur_words[-1]["end"],
                 "text": " ".join(x["word"].strip() for x in cur_words),
             })
             cur_words = []
-    return sentences
+    return phrases
 
 
 def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> list[dict]:
@@ -156,10 +156,9 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
 def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
     full_prompt = (
-        f"{prompt_en}, single cohesive narrative scene, expressive flat 2D editorial vector art style "
-        f"with subtle 2.5D depth shading, daylight sky blue background (#56A8F5), clean vibrant pastel colors, "
-        f"crisp geometric shapes, NO blank billboards, NO empty signboards, zero charts, zero graphs, "
-        f"zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers."
+        f"{prompt_en}, stylized 3D low-poly diorama background with expressive 2D cartoon characters, "
+        f"bright daylight lighting, vibrant clean colors, NO blank billboards, NO empty signboards, "
+        f"zero charts, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers."
     )
     img_res = openai_client.images.generate(
         model="gpt-image-1-mini",
@@ -176,89 +175,75 @@ def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato:
 
 
 def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, style_hint: str = "") -> list[dict]:
-    sentences = group_words_into_sentences(words)
+    phrases = group_words_into_phrases(words, max_words=8)
     total_dur = max((w["end"] for w in words), default=25.0)
 
-    while len(sentences) > 10:
+    while len(phrases) > 13:
         merged = []
         i = 0
-        while i < len(sentences):
-            if i + 1 < len(sentences) and len(merged) + (len(sentences) - i) > 10:
+        while i < len(phrases):
+            if i + 1 < len(phrases) and len(merged) + (len(phrases) - i) > 13:
                 merged.append({
-                    "start": sentences[i]["start"],
-                    "end": sentences[i + 1]["end"],
-                    "text": f"{sentences[i]['text']} {sentences[i + 1]['text']}",
+                    "start": phrases[i]["start"],
+                    "end": phrases[i + 1]["end"],
+                    "text": f"{phrases[i]['text']} {phrases[i + 1]['text']}",
                 })
                 i += 2
             else:
-                merged.append(sentences[i])
+                merged.append(phrases[i])
                 i += 1
-        sentences = merged
+        phrases = merged
 
-    sentences_text = "\n".join(
+    phrases_text = "\n".join(
         f"Escena {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
-        for i, s in enumerate(sentences)
+        for i, s in enumerate(phrases)
     )
 
     orientacion_txt = "verticales (9:16)" if formato == "9:16" else "horizontales (16:9)"
     prompt_story = (
-        f"Eres un director de arte senior de documentales animados {orientacion_txt} estilo Kurzgesagt, "
-        f"con el look de un explainer viral: ilustración vectorial flat 2D con volumen suave 2.5D, "
-        f"paleta saturada y coherente con el tema (elige 1 color dominante, 1 secundario y 1 acento de alerta), "
-        f"personajes estilizados con ojos grandes expresivos cuya emoción coincida exactamente con la escena "
-        f"(preocupados o tensos en crisis/problemas, curiosos o esperanzados en soluciones).\n"
+        f"Eres un director de arte senior de Shorts virales educativos {orientacion_txt} estilo Creativamente / Brew, "
+        f"combinando escenarios 3D isométricos estilizados (low-poly diorama) con personajes 2D caricatura de ojos grandes "
+        f"expresivos y cortes rápidos cada 2.5 a 3.5 segundos donde cada frase muestra una acción visual literal.\n"
         f"{style_hint}\n"
-        f"Diseña {len(sentences)} escenas que cubran TODO el video (0s a {total_dur:.1f}s), con un corte "
-        f"cada 2-6 segundos y UNA idea visual por frase:\n"
-        f"{sentences_text}\n\n"
+        f"Diseña {len(phrases)} escenas que cubran TODO el video (0s a {total_dur:.1f}s):\n"
+        f"{phrases_text}\n\n"
         f"PASO 0 - ANALIZA EL GUION ANTES DE DISEÑAR:\n"
-        f"Identifica (a) el tema y el lugar/contexto, (b) el gancho inicial, (c) las causas o pasos de la "
-        f"explicación, (d) el dato de magnitud (cifras, porcentajes, comparaciones), (e) el impacto humano, "
-        f"(f) el clímax (dato crítico, contradicción o promesa incumplida), (g) el cierre o pregunta final. "
-        f"Reparte las escenas siguiendo ese arco: gancho -> contexto -> causa(s) -> metáfora física -> "
-        f"consecuencia humana -> clímax -> alerta/futuro -> cierre con pregunta o llamado a la acción.\n\n"
-        f"RECURSOS VISUALES SEGÚN EL TIPO DE FRASE (elige el que corresponda, no todos):\n"
-        f"- Ubicación o geografía: vista aérea estilizada de la costa/ciudad o paisaje representativo (PROHIBIDO pedir siluetas de mapas geográficos específicos porque se deforman) + rótulo corto vía 'overlayText'.\n"
-        f"- Proceso o causa-efecto invisible: corte de sección (cutaway) lateral que muestre lo oculto "
-        f"(subsuelo, interior de una máquina, órgano, circuito, edificio).\n"
-        f"- Concepto abstracto o sistémico: METÁFORA FÍSICA sobre una mesa de madera vacía en 'bgPrompt' y el objeto protagonista en 'heroPrompt' (ej. bandeja con balde vertiendo agua, maqueta, fichas, balanza).\n"
-        f"- Magnitud o escala: medidor ('level_gauge' o 'clock') con etiqueta corta.\n"
-        f"- Impacto humano: escena completa en 'bgPrompt' con 1 o 2 personajes de cuerpo entero a escala normal en la situación descrita, dejando 'heroPrompt': ''.\n"
-        f"- Institución, obra o promesa: escena de obra detenida o inconclusa (excavadora parada, zanja abierta, plano arquitectónico) + cartel/panel 'billboard' con título o estado.\n"
-        f"- Línea de tiempo: insignia de año o fecha ('year_badge') sobre el fondo.\n"
-        f"- País, ciudad, empresa o concepto como protagonista: mascota-personaje en 'heroPrompt' (el símbolo con ojos grandes y emoción acorde a la frase) sobre fondo limpio.\n"
-        f"- Advertencia: icono de peligro ('alert_icon'), rayo o cambio de color del ambiente.\n"
-        f"- Pregunta final al espectador: escena familiar del tema en 'bgPrompt' con 'heroPrompt': '' y 'overlayType': 'question_mark' (NUNCA dibujes signos de interrogación dentro de bgPrompt ni heroPrompt).\n\n"
-        f"ACTOR VECTORIAL ANIMADO DE REMOTION ('actorType' y 'actorMood'):\n"
-        f"- Remotion renderiza un personaje SVG animado real (ojos que parpadean, boca que habla, brazos articulados) en una esquina inferior como narrador/reacción.\n"
-        f"- Usa 'actorType': 'character' en 3 o 4 escenas clave (gancho inicial, impacto humano o pregunta final) cuando 'heroPrompt' esté vacío (''), para dar vida y movimiento real sin tapar el centro.\n"
-        f"- Usa 'actorType': 'none' cuando haya 'heroPrompt' o cuando la escena ya tenga muchos personajes en primer plano.\n"
-        f"- 'actorMood': 'curious' | 'worried' | 'alert' | 'happy' (debe coincidir con la emoción de la frase).\n\n"
+        f"Identifica (a) el tema y contexto, (b) el gancho inicial, (c) cada paso técnico, causa o mecanismo explicado, "
+        f"(d) cifras o magnitudes, (e) el impacto humano, (f) el problema/contradicción clave, (g) la pregunta o cierre final.\n\n"
+        f"RECURSOS VISUALES SEGÚN EL TIPO DE FRASE:\n"
+        f"- Escenario o ubicación: vista arquitectónica o paisaje 3D estilizado del lugar real (PROHIBIDO pedir mapas geográficos silueteados) + etiqueta corta vía 'overlayText'.\n"
+        f"- Proceso técnico o paso a paso: muestra literalmente esa acción en 'bgPrompt' (ej. atornillar estructura, instalar paneles, corte transversal de tuberías, sensores) y usa 'overlayType': 'parts_stack' con 'overlayItems' (2-3 etiquetas de las capas/pasos) para que Remotion las anime una por una.\n"
+        f"- Metáfora física: objeto protagonista en 'heroPrompt' sobre mesa limpia en 'bgPrompt' (ej. recipiente vertiendo agua, maqueta, balanza).\n"
+        f"- Magnitud o escala: 'overlayType': 'level_gauge' o 'billboard' con la cifra exacta del guion.\n"
+        f"- Impacto humano: escena completa en 'bgPrompt' con personajes 2D estilizados reaccionando con la emoción exacta de la frase (preocupados, asombrados o felices), dejando 'heroPrompt': ''.\n"
+        f"- Línea de tiempo: 'overlayType': 'year_badge' con el año/dato.\n\n"
         f"REGLAS DE COMPOSICIÓN:\n"
-        f"1. 'bgPrompt' (INGLÉS): escenario completo, con horizonte claro en el tercio inferior y espacio libre en el tercio superior para subtítulos.\n"
-        f"2. 'heroPrompt' (INGLÉS - OPCIONAL): UN ÚNICO sujeto u objeto individual aislado. DÉJALO VACÍO ('') siempre que 'bgPrompt' ya contenga la escena completa con sus personajes o edificios.\n"
-        f"3. CERO DUPLICIDAD ENTRE CAPAS: jamás pongas en 'heroPrompt' un objeto o personaje que ya esté en 'bgPrompt'.\n"
-        f"4. ANCLAJE Y MOVIMIENTO ('heroMotion'):\n"
-        f"   - Objetos apoyados en mesa/suelo -> 'heroY': 64, 'heroScale': 0.56. Si vierte algo -> 'tilt_pour'. Si emerge o está fijo -> 'rise_from_bottom' o 'static_action'.\n"
-        f"   - Objetos flotando -> 'heroY': 42, 'heroScale': 0.50, 'heroMotion': 'slide_right' o 'pulse'. Si 'heroPrompt' está vacío -> 'none'.\n"
-        f"5. CONTINUIDAD: si varias frases seguidas hablan del mismo espacio, REUTILIZA exactamente el mismo 'bgPrompt' textual.\n"
-        f"6. SIN TEXTO NI CARTELES VACÍOS: en 'bgPrompt' escribe siempre 'NO blank billboards, NO empty signboards, NO banners, zero text, zero letters and zero numbers'.\n"
-        f"7. CLIMA: 'rain' solo si el guion menciona lluvia o tormenta; 'sun' en calor/cielo despejado; 'none' en interiores, mesas y cortes secos.\n"
-        f"8. EFECTOS: 'level_gauge' | 'flood_waves' | 'clock' | 'arrows' | 'billboard' | 'year_badge' | 'alert_icon' | 'season_tag' | 'label' | 'question_mark' | 'none'.\n"
-        f"9. SELLO DE IMPACTO ('stampText'): máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en clímax/incumplimiento.\n"
-        f"10. SINCRONÍA: cada escena debe cubrir exactamente su frase (0s a {total_dur:.1f}s).\n\n"
-        f"Devuelve SOLO un JSON válido (sin markdown) con 'scenes', lista de {len(sentences)} objetos con:\n"
+        f"1. 'bgPrompt' (INGLÉS): escena 3D diorama completa con iluminación diurna limpia, dejando espacio libre en el tercio inferior para los subtítulos.\n"
+        f"2. 'heroPrompt' (INGLÉS - OPCIONAL): UN ÚNICO objeto 3D aislado. DÉJALO VACÍO ('') siempre que 'bgPrompt' ya contenga la escena completa con personajes o edificios.\n"
+        f"3. CERO DUPLICIDAD: jamás pongas en 'heroPrompt' un objeto o personaje que ya esté en 'bgPrompt'.\n"
+        f"4. CONTINUIDAD: si 2 frases seguidas ocurren en el mismo lugar mientras cambia un detalle o dato, REUTILIZA exactamente el mismo 'bgPrompt' textual y cambia el overlay.\n"
+        f"5. SIN TEXTO NI CARTELES VACÍOS: en 'bgPrompt' incluye siempre 'NO blank billboards, NO empty signboards, NO banners, zero text, zero letters and zero numbers'.\n"
+        f"6. CLIMA ('weather'): 'rain' solo si el guion menciona lluvia/tormenta; 'sun' en calor/día despejado; 'none' en interiores, cortes técnicos y mesas.\n"
+        f"7. EFECTOS ANIMADOS DE REMOTION ('overlayType'):\n"
+        f"   - 'parts_stack': apila 2 o 3 etiquetas/piezas una por una en pantalla (ideal para pasos, capas o ingredientes; incluye 'overlayItems': ['Paso 1', 'Paso 2']).\n"
+        f"   - 'arrows': flechas direccionales animadas de flujo o recorrido.\n"
+        f"   - 'billboard': cartel con dato o cifra clave ('overlayText').\n"
+        f"   - 'level_gauge': medidor de nivel subiendo ('overlayText').\n"
+        f"   - 'flood_waves': agua en movimiento en la parte inferior.\n"
+        f"   - 'year_badge' | 'label' | 'alert_icon' | 'none'.\n"
+        f"8. SELLO DE IMPACTO ('stampText'): máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en el clímax o dato crítico.\n"
+        f"9. SINCRONÍA: cubre de 0s a {total_dur:.1f}s sin huecos.\n\n"
+        f"Devuelve SOLO un JSON válido (sin markdown) con 'scenes', lista de {len(phrases)} objetos con:\n"
         f"- 'start': float\n- 'end': float\n"
         f"- 'bgPrompt': string en INGLÉS\n- 'heroPrompt': string en INGLÉS o ''\n"
         f"- 'heroMotion': 'static_action' | 'tilt_pour' | 'drop_top' | 'slide_right' | 'pulse' | 'rise_from_bottom' | 'none'\n"
-        f"- 'heroX': int 40-60\n- 'heroY': int 42-66\n- 'heroScale': float 0.48-0.58\n"
-        f"- 'actorType': 'character' | 'none'\n"
-        f"- 'actorMood': 'curious' | 'worried' | 'alert' | 'happy'\n"
+        f"- 'heroX': int 40-60\n- 'heroY': int 40-62\n- 'heroScale': float 0.45-0.55\n"
         f"- 'weather': 'rain' | 'sun' | 'none'\n"
-        f"- 'overlayType': 'level_gauge' | 'flood_waves' | 'clock' | 'arrows' | 'billboard' | 'year_badge' | 'alert_icon' | 'season_tag' | 'label' | 'question_mark' | 'none'\n"
+        f"- 'overlayType': 'parts_stack' | 'arrows' | 'billboard' | 'level_gauge' | 'flood_waves' | 'year_badge' | 'label' | 'alert_icon' | 'none'\n"
         f"- 'overlayText': texto corto en español (máx 4 palabras) o ''\n"
+        f"- 'overlayItems': lista de 2-3 strings cortos si overlayType es 'parts_stack', sino []\n"
         f"- 'stampText': sello o ''\n"
-        f"- 'highlightWords': 1-2 palabras clave de la frase\n"
+        f"- 'highlightWords': 1 palabra clave principal de la frase que irá resaltada en amarillo\n"
     )
 
     chat = openai_client.chat.completions.create(
@@ -266,7 +251,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         response_format={"type": "json_object"},
         messages=[{"role": "user", "content": prompt_story}],
     )
-    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:len(sentences)]
+    raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:len(phrases)]
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
     stopwords = {
@@ -287,11 +272,6 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
             sc["heroPrompt"] = ""
             sc["heroMotion"] = "none"
 
-        # Evita encimar actor animado si ya hay heroPrompt en esa escena
-        if (sc.get("heroPrompt") or "").strip():
-            sc["actorType"] = "none"
-
-        # Protege interiores y mesas de efectos climáticos fuera de contexto
         bg_low = (sc.get("bgPrompt") or "").lower()
         is_indoor = any(k in bg_low for k in ("table", "desk", "interior", "room", "office", "studio", "indoor"))
         if is_indoor:
@@ -309,20 +289,19 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
 
     def _render_scene_assets(idx: int, sc: dict) -> tuple[str, str]:
         bg_style = (
-            "expressive editorial flat 2D vector art style with subtle 2.5D depth shading, "
-            "Kurzgesagt documentary look, rich vibrant pastel colors, crisp geometric shapes, "
-            "solid clean fills, NO blank billboards, NO empty signboards, zero charts, zero graphs, "
-            "zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers"
+            "stylized 3D low-poly architectural diorama combined with expressive 2D cartoon characters "
+            "with big expressive eyes, vibrant daylight colors, crisp clean edges, "
+            "NO blank billboards, NO empty signboards, zero charts, zero raindrops drawn in the image, "
+            "STRICTLY NO text, NO letters, NO numbers"
         )
         hero_style = (
-            "single isolated 2.5D vector object with subtle soft depth shading, "
-            "Kurzgesagt editorial style, clean crisp edges, vibrant pastel colors, "
-            "isolated on completely transparent background with NO floor plane, NO background scenery, "
-            "STRICTLY NO text, NO letters, NO numbers"
+            "single isolated 3D stylized low-poly object with soft ambient occlusion shading, "
+            "clean crisp edges, vibrant colors, isolated on completely transparent background "
+            "with NO floor plane, NO background scenery, STRICTLY NO text, NO letters, NO numbers"
         )
         bg_url = ""
         if "_reuse_from" not in sc:
-            bg_prompt = f"{sc.get('bgPrompt', 'Minimalist flat 2D vector background')}, {bg_style}"
+            bg_prompt = f"{sc.get('bgPrompt', 'Stylized 3D diorama city street')}, {bg_style}"
             bg_res = openai_client.images.generate(
                 model="gpt-image-1-mini",
                 prompt=bg_prompt,
@@ -359,15 +338,13 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     for idx, sc in enumerate(raw_scenes):
         s_t = 0.0 if idx == 0 else float(sc.get("start", 0))
         next_s = float(raw_scenes[idx + 1].get("start", total_dur + 0.6)) if idx + 1 < len(raw_scenes) else total_dur + 0.7
-        dur = round(max(2.2, next_s - s_t), 2)
+        dur = round(max(2.0, next_s - s_t), 2)
         bg_url, hero_url = rendered_pairs[idx]
         if "_reuse_from" in sc:
             bg_url = rendered_pairs[sc["_reuse_from"]][0]
 
         h_motion = sc.get("heroMotion", "rise_from_bottom") if hero_url else "none"
         o_type = sc.get("overlayType", "none")
-        if h_motion == "tilt_pour" and o_type == "none":
-            o_type = "pour_stream"
 
         final_scenes.append({
             "start": round(s_t, 2),
@@ -376,13 +353,12 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
             "heroUrl": hero_url,
             "heroMotion": h_motion,
             "heroX": int(sc.get("heroX", 50)),
-            "heroY": int(sc.get("heroY", 64)),
-            "heroScale": float(sc.get("heroScale", 0.56)),
-            "actorType": sc.get("actorType", "none") if not hero_url else "none",
-            "actorMood": sc.get("actorMood", "curious"),
+            "heroY": int(sc.get("heroY", 48)),
+            "heroScale": float(sc.get("heroScale", 0.50)),
             "weather": sc.get("weather", "none"),
             "overlayType": o_type,
             "overlayText": sc.get("overlayText", ""),
+            "overlayItems": [str(x) for x in (sc.get("overlayItems") or [])][:3],
             "stampText": sc.get("stampText", ""),
             "highlightWords": [str(w).lower() for w in (sc.get("highlightWords") or [])],
         })
@@ -395,7 +371,7 @@ def plan_editorial_scenes(
     if len(full_text.strip()) < 10 or not words:
         return [], []
 
-    sentences = group_words_into_sentences(words)
+    sentences = group_words_into_phrases(words, max_words=12)
     total_dur = max((w["end"] for w in words), default=20.0)
     sentences_text = "\n".join(
         f"Frase {i+1} [{s['start']:.2f}s -> {s['end']:.2f}s]: {s['text']}"
