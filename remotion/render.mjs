@@ -21,7 +21,9 @@ async function main() {
   });
 
   const compositionId =
-    inputProps.modalidad === 'story_animated' ? 'StoryVideo' : 'ProVideo';
+    inputProps.modalidad === 'story_animated' || inputProps.modalidad === 'story_animated_pro'
+    ? 'StoryVideo'
+    : 'ProVideo';
 
   const composition = await selectComposition({
     serveUrl: bundleLocation,
