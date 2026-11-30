@@ -791,9 +791,11 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             const isKey = highlightSet.has(cleanWord) || /\d/.test(cleanWord);
 
             return (
-              <span
+            <span
                 key={i}
                 style={{
+                  display: 'inline-block',
+                  margin: '0 6px',
                   color: isActive || isKey ? '#facc15' : '#ffffff',
                   fontWeight: 800,
                   fontSize: isVertical ? 58 : 44,
