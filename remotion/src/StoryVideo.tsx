@@ -760,7 +760,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             justifyContent: 'center',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 18,
             zIndex: 42,
           }}
         >
