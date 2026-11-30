@@ -156,16 +156,16 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
 def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
     full_prompt = (
-        f"{prompt_en}, single cohesive narrative scene, bright cheerful flat 2D vector art style, "
-        f"daylight sky blue background (#56A8F5), clean pastel colors, crisp straight geometric shapes, "
-        f"solid flat fills, zero charts, zero graphs, zero raindrops drawn in the image, "
-        f"STRICTLY NO text, NO letters, NO numbers."
+        f"{prompt_en}, single cohesive narrative scene, expressive flat 2D editorial vector art style "
+        f"with subtle 2.5D depth shading, daylight sky blue background (#56A8F5), clean vibrant pastel colors, "
+        f"crisp geometric shapes, NO blank billboards, NO empty signboards, zero charts, zero graphs, "
+        f"zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers."
     )
     img_res = openai_client.images.generate(
         model="gpt-image-1-mini",
         prompt=full_prompt,
         size=img_size,
-        quality="low",
+        quality="medium",
     )
     img_bytes = base64.b64decode(img_res.data[0].b64_json)
     storage_path = f"{codigo}/card_illus_{idx}.png"
@@ -203,9 +203,10 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     orientacion_txt = "verticales (9:16)" if formato == "9:16" else "horizontales (16:9)"
     prompt_story = (
         f"Eres un director de arte senior de documentales animados {orientacion_txt} estilo Kurzgesagt, "
-        f"con el look de un explainer viral: ilustración vectorial flat 2D con volumen suave, "
+        f"con el look de un explainer viral: ilustración vectorial flat 2D con volumen suave 2.5D, "
         f"paleta saturada y coherente con el tema (elige 1 color dominante, 1 secundario y 1 acento de alerta), "
-        f"personajes estilizados sin detalle facial salvo ojos grandes y expresivos.\n"
+        f"personajes estilizados con ojos grandes expresivos cuya emoción coincida exactamente con la escena "
+        f"(preocupados o tensos en crisis/inundaciones, curiosos o esperanzados en soluciones).\n"
         f"{style_hint}\n"
         f"Diseña {len(sentences)} escenas que cubran TODO el video (0s a {total_dur:.1f}s), con un corte "
         f"cada 2-6 segundos y UNA idea visual por frase:\n"
@@ -222,14 +223,14 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         f"(subsuelo plano junto al mar sin tuberías, interior de una máquina, órgano, circuito, edificio).\n"
         f"- Concepto abstracto o sistémico: METÁFORA FÍSICA sobre una mesa de madera vacía en 'bgPrompt' y el objeto protagonista en 'heroPrompt' (ej. bandeja con balde vertiendo agua, maqueta, fichas, balanza).\n"
         f"- Magnitud o escala: medidor ('level_gauge' o 'clock') con etiqueta corta.\n"
-        f"- Impacto humano: escena completa en 'bgPrompt' con 1 o 2 personajes de cuerpo entero a escala normal en la situación descrita (ej. médicos en pasillo de hospital inundado, familias en techos), dejando 'heroPrompt': ''.\n"
-        f"- Institución, obra o promesa: escena de obra detenida o inconclusa (excavadora parada, zanja abierta, plano) + cartel/panel 'billboard' con título o estado.\n"
+        f"- Impacto humano: escena completa en 'bgPrompt' con 1 o 2 personajes de cuerpo entero a escala normal en la situación descrita (ej. médicos preocupados en pasillo de hospital inundado, familias en techos), dejando 'heroPrompt': ''.\n"
+        f"- Institución, obra o promesa: escena de obra detenida o inconclusa (excavadora parada, zanja abierta, plano arquitectónico) + cartel/panel 'billboard' con título o estado.\n"
         f"- Línea de tiempo: insignia de año o fecha ('year_badge') sobre el fondo.\n"
         f"- País, ciudad, empresa o concepto como protagonista: mascota-personaje en 'heroPrompt' (el símbolo con ojos grandes y emoción acorde a la frase) sobre fondo limpio.\n"
         f"- Advertencia: icono de peligro ('alert_icon'), rayo o cambio de color del ambiente.\n"
         f"- Pregunta final al espectador: escena familiar del tema en 'bgPrompt' con 'heroPrompt': '' y 'overlayType': 'question_mark' (NUNCA dibujes signos de interrogación dentro de bgPrompt ni heroPrompt).\n\n"
         f"REGLAS DE COMPOSICIÓN:\n"
-        f"1. 'bgPrompt' (INGLÉS): escenario completo, con horizonte claro en el tercio inferior y espacio libre en el tercio superior para subtítulos. Describe lugar, hora, clima y ambiente.\n"
+        f"1. 'bgPrompt' (INGLÉS): escenario completo, con horizonte claro en el tercio inferior y espacio libre en el tercio superior para subtítulos. Describe lugar, hora, clima y expresión emocional.\n"
         f"2. 'heroPrompt' (INGLÉS - OPCIONAL): UN ÚNICO sujeto u objeto individual aislado. DÉJALO VACÍO ('') siempre que 'bgPrompt' ya contenga la escena completa con sus personajes o edificios (ej. hospital inundado, ciudad bajo lluvia, obra de construcción). PROHIBIDO meter paisajes, mapas o edificios de fondo dentro del hero. Nunca repitas el mismo hero entre escenas.\n"
         f"3. CERO DUPLICIDAD ENTRE CAPAS: jamás pongas en 'heroPrompt' un objeto o personaje que ya esté en 'bgPrompt' (ej. nunca una nube sobre un cielo con nubes, nunca una casa sobre edificios, nunca un personaje sobre otra escena con personas).\n"
         f"4. ANCLAJE Y MOVIMIENTO ('heroMotion'):\n"
@@ -238,7 +239,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
         f"   - Si 'heroPrompt' está vacío -> 'heroMotion': 'none'.\n"
         f"5. ESCALA Y ENTORNO: objetos pequeños en mesas e interiores; personajes, vehículos o arquitectura en exteriores. Nunca cabezas gigantes sobre edificios.\n"
         f"6. CONTINUIDAD: si varias frases seguidas hablan del mismo espacio (ej. el mismo corte subterráneo, la misma calle, la misma mesa), REUTILIZA exactamente el mismo 'bgPrompt' textual y cambia solo hero y overlay.\n"
-        f"7. SIN TEXTO FALSO: en 'bgPrompt' escribe siempre 'clean blank surfaces, facades, signs and screens with zero text, zero letters and zero numbers'. Todo texto visible se añade SOLO vía 'overlayText'.\n"
+        f"7. SIN TEXTO NI CARTELES VACÍOS: en 'bgPrompt' escribe siempre 'NO blank billboards, NO empty signboards, NO banners, zero text, zero letters and zero numbers'. Todo texto visible se añade SOLO vía 'overlayText'.\n"
         f"8. CLIMA: 'rain' solo si el guion menciona lluvia o tormenta; 'sun' en escenas de calor o cielo despejado; 'none' en interiores, mesas y cortes secos.\n"
         f"9. EFECTOS (usa cada uno solo si el guion lo justifica): 'level_gauge' | 'flood_waves' | 'clock' | 'arrows' | 'billboard' | 'year_badge' | 'alert_icon' | 'season_tag' | 'label' | 'question_mark' | 'none'.\n"
         f"10. SELLO DE IMPACTO ('stampText'): máximo 2 en todo el video, MAYÚSCULAS, máx 3 palabras, solo en la escena exacta donde la narración dice el dato crítico, la contradicción o el incumplimiento; nunca antes.\n"
@@ -264,7 +265,6 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
     raw_scenes = json.loads(chat.choices[0].message.content).get("scenes", [])[:len(sentences)]
     img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
-    # Filtro anti-duplicidad: si bgPrompt y heroPrompt comparten sustantivos, limpia heroPrompt
     stopwords = {
         "with", "from", "into", "over", "under", "clean", "bright", "flat", "vector", "style",
         "single", "small", "large", "blue", "red", "yellow", "green", "pastel", "dark", "light",
@@ -283,7 +283,6 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
             sc["heroPrompt"] = ""
             sc["heroMotion"] = "none"
 
-    # Reutiliza el mismo bgPrompt cuando la IA mantiene continuidad de espacio
     unique_bgs = {}
     for idx, sc in enumerate(raw_scenes):
         bg_key = (sc.get("bgPrompt") or "").strip().lower()
@@ -294,8 +293,9 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
 
     def _render_scene_assets(idx: int, sc: dict) -> tuple[str, str]:
         bg_style = (
-            "bright cheerful flat 2D geometric vector art style, clean pastel colors, "
-            "crisp straight geometric shapes, solid flat fills, zero charts, zero graphs, "
+            "expressive editorial flat 2D vector art style with subtle 2.5D depth shading, "
+            "Kurzgesagt documentary look, rich vibrant pastel colors, crisp geometric shapes, "
+            "solid clean fills, NO blank billboards, NO empty signboards, zero charts, zero graphs, "
             "zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers"
         )
         hero_style = (
@@ -311,7 +311,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
                 model="gpt-image-1-mini",
                 prompt=bg_prompt,
                 size=img_size,
-                quality="low",
+                quality="medium",
             )
             bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
             bg_url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
@@ -326,7 +326,7 @@ def generate_story_layered_scenes(codigo: str, words: list[dict], formato: str, 
                 model="gpt-image-1-mini",
                 prompt=hero_prompt,
                 size="1024x1024",
-                quality="low",
+                quality="medium",
                 background="transparent",
                 output_format="png",
             )
