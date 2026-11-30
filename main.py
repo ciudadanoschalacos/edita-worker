@@ -200,7 +200,7 @@ def animate_scene_with_gemini_video(
         return ""
 
     location = "us-central1"
-    model_id = "veo-3.1-lite-generate-preview"
+    model_id = "veo-3.1-lite-generate-001"
     base_url = (
         f"https://{location}-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
         f"/locations/{location}/publishers/google/models/{model_id}"
