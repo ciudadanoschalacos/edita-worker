@@ -658,25 +658,13 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
       </Loop>
 
       {scenes.map((sc, idx) => (
-        <Sequence key={idx} from={Math.max(0, Math.round(sc.start * fps))} durationInFrames={10}>
+        <Sequence key={`sfx-${idx}`} from={Math.max(0, Math.round(sc.start * fps))} durationInFrames={10}>
           <Audio src={staticFile('sfx/whoosh.wav')} volume={0.16} />
         </Sequence>
       ))}
 
-      {activeScene?.videoUrl ? (
-        <AbsoluteFill style={{ overflow: 'hidden' }}>
-          <OffthreadVideo
-            src={activeScene.videoUrl}
-            muted
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transform: `scale(1.03) translateY(${impactShake}px)`,
-            }}
-          />
-        </AbsoluteFill>
-      ) : activeScene?.imageUrl ? (
+      {/* Fondo estático de respaldo para escenas sin videoUrl */}
+      {!activeScene?.videoUrl && activeScene?.imageUrl ? (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
             src={activeScene.imageUrl}
@@ -689,6 +677,35 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
           />
         </AbsoluteFill>
       ) : null}
+
+      {/* Clips animados Veo montados en su Sequence exacta para que arranquen desde 0s */}
+      {scenes.map((sc, idx) => {
+        if (!sc.videoUrl) return null;
+        const fromFrame = Math.max(0, Math.round(sc.start * fps));
+        const durFrames =
+          idx === scenes.length - 1
+            ? Math.max(1, durationInFrames - fromFrame)
+            : Math.max(1, Math.round(sc.duration * fps));
+        const shakeOffset = idx === resolvedIndex ? impactShake : 0;
+
+        return (
+          <Sequence key={`vid-${idx}`} from={fromFrame} durationInFrames={durFrames}>
+            <AbsoluteFill style={{ overflow: 'hidden' }}>
+              <OffthreadVideo
+                src={sc.videoUrl}
+                muted
+                loop
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  transform: `scale(1.03) translateY(${shakeOffset}px)`,
+                }}
+              />
+            </AbsoluteFill>
+          </Sequence>
+        );
+      })}
 
       {activeScene?.weather === 'sun' && <SunRaysOverlay localFrame={localFrame} />}
 
@@ -806,7 +823,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
             const isKey = highlightSet.has(cleanWord) || /\d/.test(cleanWord);
 
             return (
-            <span
+              <span
                 key={i}
                 style={{
                   display: 'inline-block',
