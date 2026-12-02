@@ -22,8 +22,8 @@ async function main() {
 
   const compositionId =
     inputProps.modalidad === 'story_animated' || inputProps.modalidad === 'story_animated_pro'
-    ? 'StoryVideo'
-    : 'ProVideo';
+      ? 'StoryVideo'
+      : 'ProVideo';
 
   const composition = await selectComposition({
     serveUrl: bundleLocation,
@@ -45,7 +45,8 @@ async function main() {
     concurrency: 2,
   });
 
-  const destPath = `${CODIGO}/editado.mp4`;
+  const finalFileName = 'editado.mp4';
+  const destPath = `${CODIGO}/${finalFileName}`;
   const fileBuffer = fs.readFileSync(outFile);
 
   const { error: upErr } = await supabase.storage
@@ -62,6 +63,51 @@ async function main() {
     .from('pedidos')
     .update({ estado: 'completado', url_video_final: pub.publicUrl })
     .eq('codigo', CODIGO);
+
+  // 1. Limpiar archivo temporal local
+  try {
+    if (fs.existsSync(outFile)) fs.unlinkSync(outFile);
+  } catch (_) {}
+
+  // 2. Limpiar archivos temporales en videos-editados (deja solo editado.mp4)
+  try {
+    const { data: editadosFiles } = await supabase.storage
+      .from('videos-editados')
+      .list(CODIGO, { limit: 1000 });
+
+    if (editadosFiles && editadosFiles.length > 0) {
+      const tempFiles = editadosFiles
+        .filter((f) => f.name && !f.name.startsWith('.') && f.name !== finalFileName)
+        .map((f) => `${CODIGO}/${f.name}`);
+
+      if (tempFiles.length > 0) {
+        await supabase.storage.from('videos-editados').remove(tempFiles);
+        console.log(`[${CODIGO}] Temporales eliminados en videos-editados: ${tempFiles.length} archivos.`);
+      }
+    }
+  } catch (cleanupErr) {
+    console.warn(`[${CODIGO}] Aviso limpiando videos-editados:`, cleanupErr.message);
+  }
+
+  // 3. Limpiar video original en videos-crudos (si existía)
+  try {
+    const { data: crudosFiles } = await supabase.storage
+      .from('videos-crudos')
+      .list(CODIGO, { limit: 1000 });
+
+    if (crudosFiles && crudosFiles.length > 0) {
+      const rawFiles = crudosFiles
+        .filter((f) => f.name && !f.name.startsWith('.'))
+        .map((f) => `${CODIGO}/${f.name}`);
+
+      if (rawFiles.length > 0) {
+        await supabase.storage.from('videos-crudos').remove(rawFiles);
+        console.log(`[${CODIGO}] Video crudo eliminado: ${rawFiles.length} archivo(s).`);
+      }
+    }
+  } catch (rawCleanupErr) {
+    console.warn(`[${CODIGO}] Aviso limpiando videos-crudos:`, rawCleanupErr.message);
+  }
 
   console.log(`[${CODIGO}] ¡Remotion completado!: ${pub.publicUrl}`);
 }
