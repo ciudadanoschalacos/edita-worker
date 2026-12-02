@@ -668,6 +668,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <Img
             src={activeScene.imageUrl}
+            onError={() => {}}
             style={{
               width: '100%',
               height: '100%',
@@ -690,19 +691,21 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
 
         return (
           <Sequence key={`vid-${idx}`} from={fromFrame} durationInFrames={durFrames}>
-            <AbsoluteFill style={{ overflow: 'hidden' }}>
-              <OffthreadVideo
-                src={sc.videoUrl}
-                muted
-                loop
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  transform: `scale(1.03) translateY(${shakeOffset}px)`,
-                }}
-              />
-            </AbsoluteFill>
+            <Loop durationInFrames={120}>
+              <AbsoluteFill style={{ overflow: 'hidden' }}>
+                <OffthreadVideo
+                  src={sc.videoUrl}
+                  muted
+                  onError={() => {}}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    transform: `scale(1.03) translateY(${shakeOffset}px)`,
+                  }}
+                />
+              </AbsoluteFill>
+            </Loop>
           </Sequence>
         );
       })}
@@ -725,6 +728,7 @@ export const StoryVideo: React.FC<StoryVideoProps> = ({
         >
           <Img
             src={activeScene.heroUrl}
+            onError={() => {}}
             style={{
               width: '100%',
               height: '100%',
