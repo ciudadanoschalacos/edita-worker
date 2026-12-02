@@ -154,27 +154,6 @@ def fetch_pixabay_urls(broll_plan: list[dict], formato: str, limit: int = 2) -> 
     return brolls_out
 
 
-def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
-    img_size = "1024x1536" if formato == "9:16" else "1536x1024"
-    full_prompt = (
-        f"{prompt_en}, stylized 3D low-poly diorama background with expressive 2D cartoon characters, "
-        f"bright daylight lighting, vibrant clean colors, NO blank billboards, NO empty signboards, "
-        f"zero charts, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers."
-    )
-    img_res = openai_client.images.generate(
-        model="gpt-image-1-mini",
-        prompt=full_prompt,
-        size=img_size,
-        quality="medium",
-    )
-    img_bytes = base64.b64decode(img_res.data[0].b64_json)
-    storage_path = f"{codigo}/card_illus_{idx}.png"
-    supabase.storage.from_("videos-editados").upload(
-        storage_path, img_bytes, {"content-type": "image/png", "upsert": "true"}
-    )
-    return supabase.storage.from_("videos-editados").get_public_url(storage_path)
-
-
 def get_gcp_access_token() -> str:
     try:
         r = requests.get(
@@ -187,6 +166,61 @@ def get_gcp_access_token() -> str:
     except Exception as err:
         print(f"Error obteniendo token GCP metadata: {err}", flush=True)
     return ""
+
+
+def generate_google_image_bytes(prompt: str, formato: str) -> bytes:
+    token = get_gcp_access_token()
+    if not token or not GCP_PROJECT_ID:
+        raise RuntimeError("No hay token GCP o GCP_PROJECT_ID configurado para generar imágenes")
+
+    aspect = "9:16" if formato == "9:16" else "16:9"
+    url = (
+        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+        f"/locations/global/publishers/google/models/gemini-2.5-flash-image:generateContent"
+    )
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [{"text": prompt}],
+            }
+        ],
+        "generationConfig": {
+            "responseModalities": ["IMAGE"],
+            "imageConfig": {
+                "aspectRatio": aspect,
+            },
+        },
+    }
+    res = requests.post(url, headers=headers, json=payload, timeout=60)
+    if res.status_code != 200:
+        raise RuntimeError(f"Vertex Gemini Image error {res.status_code}: {res.text[:350]}")
+
+    data = res.json()
+    candidates = data.get("candidates") or []
+    for cand in candidates:
+        parts = (cand.get("content") or {}).get("parts") or []
+        for part in parts:
+            inline = part.get("inlineData") or part.get("inline_data")
+            if inline and inline.get("data"):
+                return base64.b64decode(inline["data"])
+
+    raise RuntimeError(f"Vertex Gemini Image no devolvió bytes de imagen: {json.dumps(data)[:300]}")
+
+
+def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
+    full_prompt = (
+        f"{prompt_en}, stylized 3D low-poly diorama background with expressive 2D cartoon characters, "
+        f"bright daylight lighting, vibrant clean colors, NO blank billboards, NO empty signboards, "
+        f"zero charts, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers."
+    )
+    img_bytes = generate_google_image_bytes(full_prompt, formato)
+    storage_path = f"{codigo}/card_illus_{idx}.png"
+    return upload_to_supabase_safe("videos-editados", storage_path, img_bytes, "image/png")
 
 
 def animate_scene_with_gemini_video(
@@ -296,6 +330,7 @@ def animate_scene_with_gemini_video(
         print(f"[{codigo}] Vertex Veo exception (escena {idx}): {err}", flush=True)
     return ""
 
+
 def generate_story_layered_scenes(
     codigo: str,
     words: list[dict],
@@ -358,8 +393,11 @@ def generate_story_layered_scenes(
         f"Devuelve SOLO un JSON válido (sin markdown) con:\n"
         f"- 'worldContext': string en INGLÉS\n"
         f"- 'scenes': lista de {len(phrases)} objetos con:\n"
-        f"  * 'start': float\n  * 'end': float\n  * 'shotType': 'MACRO_OBJECT' | 'SIDE_CUTAWAY' | 'INTERIOR_ACTION' | 'WIDE_EXTERIOR'\n"
-        f"  * 'bgPrompt': string en INGLÉS\n  * 'motionPrompt': string corto en INGLÉS\n"
+        f"  * 'start': float\n"
+        f"  * 'end': float\n"
+        f"  * 'shotType': 'MACRO_OBJECT' | 'SIDE_CUTAWAY' | 'INTERIOR_ACTION' | 'WIDE_EXTERIOR'\n"
+        f"  * 'bgPrompt': string en INGLÉS\n"
+        f"  * 'motionPrompt': string corto en INGLÉS\n"
         f"  * 'weather': 'rain' | 'sun' | 'none'\n"
         f"  * 'overlayType': 'billboard' | 'level_gauge' | 'year_badge' | 'arrows' | 'none'\n"
         f"  * 'overlayText': texto corto en español (máx 4 palabras) o ''\n"
@@ -375,7 +413,6 @@ def generate_story_layered_scenes(
     parsed_story = json.loads(chat.choices[0].message.content)
     world_context = (parsed_story.get("worldContext") or "").strip()
     raw_scenes = parsed_story.get("scenes", [])[:len(phrases)]
-    img_size = "1024x1536" if formato == "9:16" else "1536x1024"
 
     for sc in raw_scenes:
         shot = (sc.get("shotType") or "WIDE_EXTERIOR").upper()
@@ -401,13 +438,7 @@ def generate_story_layered_scenes(
             "zero charts, zero raindrops drawn in the image, STRICTLY NO text, NO letters, NO numbers"
         )
         bg_prompt = f"{shot_directive}. {sc.get('bgPrompt', 'Stylized 3D diorama scene')}, {bg_style}"
-        bg_res = openai_client.images.generate(
-            model="gpt-image-1-mini",
-            prompt=bg_prompt,
-            size=img_size,
-            quality="medium",
-        )
-        bg_bytes = base64.b64decode(bg_res.data[0].b64_json)
+        bg_bytes = generate_google_image_bytes(bg_prompt, formato)
         url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
         return url, bg_bytes
 
