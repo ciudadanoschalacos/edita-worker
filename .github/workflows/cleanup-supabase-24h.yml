@@ -1,0 +1,83 @@
+name: Limpieza Supabase Storage (24h)
+
+on:
+  schedule:
+    # Se ejecuta todos los días a las 08:00 UTC (03:00 AM hora Perú)
+    - cron: '0 8 * * *'
+  workflow_dispatch: # Permite ejecutarlo manualmente cuando quieras probar
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Borrar archivos con más de 24 horas en Supabase Storage
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          python3 - << 'EOF'
+          import os
+          from datetime import datetime, timezone, timedelta
+          import requests
+
+          url = os.environ["SUPABASE_URL"].rstrip("/")
+          key = os.environ["SUPABASE_SECRET_KEY"]
+          headers = {
+              "Authorization": f"Bearer {key}",
+              "apikey": key,
+              "Content-Type": "application/json",
+          }
+
+          cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+          buckets = ["videos-editados", "videos-crudos", "comprobantes-pago"]
+
+          for bucket in buckets:
+              res = requests.post(
+                  f"{url}/storage/v1/object/list/{bucket}",
+                  headers=headers,
+                  json={"prefix": "", "limit": 1000},
+                  timeout=20,
+              )
+              if res.status_code != 200:
+                  print(f"[{bucket}] Error listando raíz: {res.text}")
+                  continue
+
+              to_delete = []
+              for item in res.json():
+                  name = item.get("name")
+                  if not name or name.startswith("."):
+                      continue
+
+                  # Si es carpeta (id is None), listar archivos internos
+                  if item.get("id") is None:
+                      sub = requests.post(
+                          f"{url}/storage/v1/object/list/{bucket}",
+                          headers=headers,
+                          json={"prefix": f"{name}/", "limit": 1000},
+                          timeout=20,
+                      )
+                      if sub.status_code == 200:
+                          for f in sub.json():
+                              created_str = f.get("created_at") or f.get("updated_at")
+                              if created_str:
+                                  created_dt = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
+                                  if created_dt < cutoff:
+                                      to_delete.append(f"{name}/{f['name']}")
+                  else:
+                      created_str = item.get("created_at") or item.get("updated_at")
+                      if created_str:
+                          created_dt = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
+                          if created_dt < cutoff:
+                              to_delete.append(name)
+
+              if to_delete:
+                  del_res = requests.delete(
+                      f"{url}/storage/v1/object/{bucket}",
+                      headers=headers,
+                      json={"prefixes": to_delete},
+                      timeout=30,
+                  )
+                  print(f"[{bucket}] Eliminados {len(to_delete)} archivos (>24h): status={del_res.status_code}")
+              else:
+                  print(f"[{bucket}] Sin archivos mayores a 24h.")
+          EOF
