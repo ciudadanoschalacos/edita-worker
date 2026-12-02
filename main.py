@@ -171,8 +171,8 @@ def generate_google_text(prompt: str, json_mode: bool = False) -> str:
         raise RuntimeError("No hay token GCP o GCP_PROJECT_ID configurado para Gemini")
 
     url = (
-        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
-        f"/locations/global/publishers/google/models/gemini-2.5-flash:generateContent"
+        f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+        f"/locations/us-central1/publishers/google/models/gemini-2.5-flash:generateContent"
     )
     gen_config: dict = {"temperature": 0.6}
     if json_mode:
