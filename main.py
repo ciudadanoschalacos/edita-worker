@@ -16,7 +16,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from supabase import create_client, Client
 from groq import Groq
-from openai import OpenAI
 
 app = FastAPI(title="edita.red AI Video Worker")
 
@@ -30,13 +29,11 @@ app.add_middleware(
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
 GCP_PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "gen-lang-client-0039928911").strip()
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SECRET_KEY) if SUPABASE_URL and SUPABASE_SECRET_KEY else None
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
-openai_client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
 
 storage_lock = threading.Lock()
 
@@ -166,6 +163,62 @@ def get_gcp_access_token() -> str:
     except Exception as err:
         print(f"Error obteniendo token GCP metadata: {err}", flush=True)
     return ""
+
+
+def generate_google_text(prompt: str, json_mode: bool = False) -> str:
+    token = get_gcp_access_token()
+    if not token or not GCP_PROJECT_ID:
+        raise RuntimeError("No hay token GCP o GCP_PROJECT_ID configurado para Gemini")
+
+    url = (
+        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
+        f"/locations/global/publishers/google/models/gemini-2.5-flash:generateContent"
+    )
+    gen_config: dict = {"temperature": 0.6}
+    if json_mode:
+        gen_config["responseMimeType"] = "application/json"
+
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [{"text": prompt}],
+            }
+        ],
+        "generationConfig": gen_config,
+    }
+
+    last_err = ""
+    for attempt in range(5):
+        if attempt > 0:
+            token = get_gcp_access_token() or token
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+        res = requests.post(url, headers=headers, json=payload, timeout=60)
+        if res.status_code == 200:
+            data = res.json()
+            candidates = data.get("candidates") or []
+            for cand in candidates:
+                parts = (cand.get("content") or {}).get("parts") or []
+                text_out = "".join(p.get("text", "") for p in parts).strip()
+                if text_out:
+                    return text_out
+            last_err = f"Gemini devolvió respuesta vacía: {json.dumps(data)[:250]}"
+            time.sleep(2)
+            continue
+
+        if res.status_code in (429, 500, 502, 503, 504):
+            wait_s = min(45, 5 * (2 ** attempt))
+            print(f"Vertex Gemini Text {res.status_code} (intento {attempt + 1}/5), esperando {wait_s}s...", flush=True)
+            last_err = f"Vertex Gemini Text error {res.status_code}: {res.text[:300]}"
+            time.sleep(wait_s)
+            continue
+
+        raise RuntimeError(f"Vertex Gemini Text error {res.status_code}: {res.text[:350]}")
+
+    raise RuntimeError(last_err or "Vertex Gemini Text agotó reintentos")
 
 
 def generate_google_image_bytes(prompt: str, formato: str) -> bytes:
@@ -423,12 +476,8 @@ def generate_story_layered_scenes(
         f"  * 'highlightWords': 1 palabra clave de la frase\n"
     )
 
-    chat = openai_client.chat.completions.create(
-        model="gpt-4o",
-        response_format={"type": "json_object"},
-        messages=[{"role": "user", "content": prompt_story}],
-    )
-    parsed_story = json.loads(chat.choices[0].message.content)
+    story_json_raw = generate_google_text(prompt_story, json_mode=True)
+    parsed_story = json.loads(story_json_raw)
     world_context = (parsed_story.get("worldContext") or "").strip()
     raw_scenes = parsed_story.get("scenes", [])[:len(phrases)]
 
@@ -580,12 +629,8 @@ def plan_editorial_scenes(
             f"2. 'clips': maximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en ingles'}}.\n"
         )
 
-    chat = openai_client.chat.completions.create(
-        model="gpt-4o-mini",
-        response_format={"type": "json_object"},
-        messages=[{"role": "user", "content": prompt_llm}],
-    )
-    parsed = json.loads(chat.choices[0].message.content)
+    editorial_json_raw = generate_google_text(prompt_llm, json_mode=True)
+    parsed = json.loads(editorial_json_raw)
     raw_cards = sorted(parsed.get("cards", []), key=lambda x: float(x.get("start", 0)))
 
     valid_themes = {"urgent", "growth", "tech", "creative"}
@@ -808,20 +853,14 @@ def process_video_job(codigo: str):
 
                 should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
                 if should_expand:
-                    script_chat = openai_client.chat.completions.create(
-                        model="gpt-4o-mini",
-                        messages=[{
-                            "role": "user",
-                            "content": (
-                                f"Eres un guionista experto en Reels y TikToks educativos/virales. "
-                                f"Toma esta idea del cliente y redacta un guion listo para narrar en espanol "
-                                f"de entre 105 y 140 palabras (~45 segundos), dividido en 6 a 8 oraciones claras y directas:\n"
-                                f"Idea: '{guion_texto}'\n\n"
-                                f"Devuelve UNICAMENTE el texto narrado limpio con buena puntuacion (puntos y comas), sin titulos ni emojis."
-                            )
-                        }],
+                    script_prompt = (
+                        f"Eres un guionista experto en Reels y TikToks educativos/virales. "
+                        f"Toma esta idea del cliente y redacta un guion listo para narrar en espanol "
+                        f"de entre 105 y 140 palabras (~45 segundos), dividido en 6 a 8 oraciones claras y directas:\n"
+                        f"Idea: '{guion_texto}'\n\n"
+                        f"Devuelve UNICAMENTE el texto narrado limpio con buena puntuacion (puntos y comas), sin titulos ni emojis."
                     )
-                    full_text = script_chat.choices[0].message.content.strip()
+                    full_text = generate_google_text(script_prompt, json_mode=False)
                 else:
                     full_text = guion_texto
 
