@@ -164,16 +164,11 @@ def get_gcp_access_token() -> str:
         print(f"Error obteniendo token GCP metadata: {err}", flush=True)
     return ""
 
-
 def generate_google_text(prompt: str, json_mode: bool = False) -> str:
     token = get_gcp_access_token()
     if not token or not GCP_PROJECT_ID:
         raise RuntimeError("No hay token GCP o GCP_PROJECT_ID configurado para Gemini")
 
-    url = (
-        f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
-        f"/locations/us-central1/publishers/google/models/gemini-2.5-flash:generateContent"
-    )
     gen_config: dict = {"temperature": 0.6}
     if json_mode:
         gen_config["responseMimeType"] = "application/json"
@@ -188,37 +183,48 @@ def generate_google_text(prompt: str, json_mode: bool = False) -> str:
         "generationConfig": gen_config,
     }
 
+    endpoints = [
+        f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+    ]
+
     last_err = ""
-    for attempt in range(5):
-        if attempt > 0:
-            token = get_gcp_access_token() or token
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        }
-        res = requests.post(url, headers=headers, json=payload, timeout=60)
-        if res.status_code == 200:
-            data = res.json()
-            candidates = data.get("candidates") or []
-            for cand in candidates:
-                parts = (cand.get("content") or {}).get("parts") or []
-                text_out = "".join(p.get("text", "") for p in parts).strip()
-                if text_out:
-                    return text_out
-            last_err = f"Gemini devolvió respuesta vacía: {json.dumps(data)[:250]}"
-            time.sleep(2)
-            continue
+    for url in endpoints:
+        for attempt in range(4):
+            if attempt > 0:
+                token = get_gcp_access_token() or token
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            }
+            res = requests.post(url, headers=headers, json=payload, timeout=60)
+            if res.status_code == 200:
+                data = res.json()
+                candidates = data.get("candidates") or []
+                for cand in candidates:
+                    parts = (cand.get("content") or {}).get("parts") or []
+                    text_out = "".join(p.get("text", "") for p in parts).strip()
+                    if text_out:
+                        return text_out
+                last_err = f"Gemini devolvió respuesta vacía: {json.dumps(data)[:250]}"
+                time.sleep(2)
+                continue
 
-        if res.status_code in (429, 500, 502, 503, 504):
-            wait_s = min(45, 5 * (2 ** attempt))
-            print(f"Vertex Gemini Text {res.status_code} (intento {attempt + 1}/5), esperando {wait_s}s...", flush=True)
-            last_err = f"Vertex Gemini Text error {res.status_code}: {res.text[:300]}"
-            time.sleep(wait_s)
-            continue
+            if res.status_code == 404:
+                last_err = f"404 en {url}: {res.text[:200]}"
+                break  # pasa al siguiente endpoint/modelo
 
-        raise RuntimeError(f"Vertex Gemini Text error {res.status_code}: {res.text[:350]}")
+            if res.status_code in (429, 500, 502, 503, 504):
+                wait_s = min(45, 5 * (2 ** attempt))
+                print(f"Vertex Gemini Text {res.status_code} (intento {attempt + 1}/4), esperando {wait_s}s...", flush=True)
+                last_err = f"Vertex Gemini Text error {res.status_code}: {res.text[:300]}"
+                time.sleep(wait_s)
+                continue
 
-    raise RuntimeError(last_err or "Vertex Gemini Text agotó reintentos")
+            raise RuntimeError(f"Vertex Gemini Text error {res.status_code}: {res.text[:350]}")
+
+    raise RuntimeError(last_err or "Vertex Gemini Text agotó todos los modelos disponibles")
 
 
 def generate_google_image_bytes(prompt: str, formato: str) -> bytes:
