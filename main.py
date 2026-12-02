@@ -178,10 +178,6 @@ def generate_google_image_bytes(prompt: str, formato: str) -> bytes:
         f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}"
         f"/locations/global/publishers/google/models/gemini-2.5-flash-image:generateContent"
     )
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-    }
     payload = {
         "contents": [
             {
@@ -196,20 +192,42 @@ def generate_google_image_bytes(prompt: str, formato: str) -> bytes:
             },
         },
     }
-    res = requests.post(url, headers=headers, json=payload, timeout=60)
-    if res.status_code != 200:
+
+    last_err = ""
+    for attempt in range(6):
+        if attempt > 0:
+            token = get_gcp_access_token() or token
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
+        res = requests.post(url, headers=headers, json=payload, timeout=60)
+        if res.status_code == 200:
+            data = res.json()
+            candidates = data.get("candidates") or []
+            for cand in candidates:
+                parts = (cand.get("content") or {}).get("parts") or []
+                for part in parts:
+                    inline = part.get("inlineData") or part.get("inline_data")
+                    if inline and inline.get("data"):
+                        return base64.b64decode(inline["data"])
+            last_err = f"Respuesta sin bytes de imagen: {json.dumps(data)[:250]}"
+            time.sleep(3)
+            continue
+
+        if res.status_code in (429, 500, 502, 503, 504):
+            wait_s = min(60, 8 * (2 ** attempt))
+            print(
+                f"Vertex Gemini Image {res.status_code} (intento {attempt + 1}/6), esperando {wait_s}s...",
+                flush=True,
+            )
+            last_err = f"Vertex Gemini Image error {res.status_code}: {res.text[:300]}"
+            time.sleep(wait_s)
+            continue
+
         raise RuntimeError(f"Vertex Gemini Image error {res.status_code}: {res.text[:350]}")
 
-    data = res.json()
-    candidates = data.get("candidates") or []
-    for cand in candidates:
-        parts = (cand.get("content") or {}).get("parts") or []
-        for part in parts:
-            inline = part.get("inlineData") or part.get("inline_data")
-            if inline and inline.get("data"):
-                return base64.b64decode(inline["data"])
-
-    raise RuntimeError(f"Vertex Gemini Image no devolvió bytes de imagen: {json.dumps(data)[:300]}")
+    raise RuntimeError(last_err or "Vertex Gemini Image agotó reintentos tras 429")
 
 
 def generate_single_illustration(codigo: str, idx: int, prompt_en: str, formato: str) -> str:
@@ -442,9 +460,11 @@ def generate_story_layered_scenes(
         url = upload_to_supabase_safe("videos-editados", f"{codigo}/story_bg_{idx}.png", bg_bytes, "image/png")
         return url, bg_bytes
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(_render_scene_image, idx, sc) for idx, sc in enumerate(raw_scenes)]
-        rendered_items = [f.result() for f in futures]
+    rendered_items = []
+    for idx, sc in enumerate(raw_scenes):
+        if idx > 0:
+            time.sleep(2.0)
+        rendered_items.append(_render_scene_image(idx, sc))
 
     video_urls = [""] * len(raw_scenes)
     if animate_pro and GCP_PROJECT_ID and raw_scenes:
