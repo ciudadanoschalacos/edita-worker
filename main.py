@@ -529,7 +529,7 @@ def generate_story_layered_scenes(
         ]
         if not candidate_indices:
             candidate_indices = list(range(len(raw_scenes)))
-        selected_indices = candidate_indices[:4]
+        selected_indices = candidate_indices[:6]
 
         def _anim_worker(i: int) -> tuple[int, str]:
             _, raw_bytes = rendered_items[i]
