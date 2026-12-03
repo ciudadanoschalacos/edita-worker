@@ -164,6 +164,7 @@ def get_gcp_access_token() -> str:
         print(f"Error obteniendo token GCP metadata: {err}", flush=True)
     return ""
 
+
 def generate_google_text(prompt: str, json_mode: bool = False) -> str:
     token = get_gcp_access_token()
     if not token or not GCP_PROJECT_ID:
@@ -213,7 +214,7 @@ def generate_google_text(prompt: str, json_mode: bool = False) -> str:
 
             if res.status_code == 404:
                 last_err = f"404 en {url}: {res.text[:200]}"
-                break  # pasa al siguiente endpoint/modelo
+                break
 
             if res.status_code in (429, 500, 502, 503, 504):
                 wait_s = min(45, 5 * (2 ** attempt))
@@ -529,7 +530,7 @@ def generate_story_layered_scenes(
         ]
         if not candidate_indices:
             candidate_indices = list(range(len(raw_scenes)))
-        selected_indices = candidate_indices[:6]
+        selected_indices = candidate_indices[:7]
 
         def _anim_worker(i: int) -> tuple[int, str]:
             _, raw_bytes = rendered_items[i]
@@ -857,7 +858,7 @@ def process_video_job(codigo: str):
                 if not guion_texto:
                     raise ValueError(f"El pedido {modalidad} no tiene guion_texto")
 
-               should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
+                should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
                 if should_expand:
                     script_prompt = (
                         f"Eres un guionista experto en Reels y TikToks educativos/virales. "
@@ -868,7 +869,6 @@ def process_video_job(codigo: str):
                     )
                     full_text = generate_google_text(script_prompt, json_mode=False)
                 else:
-                    # Límite máximo de seguridad: ~145 palabras (~1 minuto máximo de video)
                     palabras = guion_texto.split()
                     full_text = " ".join(palabras[:145])
 
