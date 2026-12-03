@@ -524,16 +524,10 @@ def generate_story_layered_scenes(
 
     video_urls = [""] * len(raw_scenes)
     if animate_pro and GCP_PROJECT_ID and raw_scenes:
-        candidate_indices = [
-            i for i, sc in enumerate(raw_scenes)
-            if (sc.get("shotType") or "").upper() in {"WIDE_EXTERIOR", "INTERIOR_ACTION", "SIDE_CUTAWAY"}
-        ]
-        if not candidate_indices:
 candidate_indices = [
             i for i, sc in enumerate(raw_scenes)
             if i != 0 and (sc.get("shotType") or "").upper() in {"WIDE_EXTERIOR", "INTERIOR_ACTION", "SIDE_CUTAWAY"}
         ]
-        # La escena 0 (inicio/gancho) SIEMPRE va animada + hasta 5 escenas clave más (6 en total)
         selected_indices = [0] + candidate_indices[:6]
 
         def _anim_worker(i: int) -> tuple[int, str]:
