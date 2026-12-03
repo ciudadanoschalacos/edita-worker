@@ -868,6 +868,10 @@ def process_video_job(codigo: str):
                     )
                     full_text = generate_google_text(script_prompt, json_mode=False)
                 else:
+                    # Límite máximo de seguridad: ~145 palabras (~1 minuto máximo de video)
+                    palabras = guion_texto.split()
+                    full_text = " ".join(palabras[:145])
+                else:
                     full_text = guion_texto
 
                 tts_raw_path = os.path.join(tmp, "voice_raw.mp3")
