@@ -11,7 +11,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 import requests
 import edge_tts
-from fastapi import FastAPI, BackgroundTasks, HTTPException
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from supabase import create_client, Client
@@ -31,6 +31,8 @@ SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
 PIXABAY_API_KEY = os.environ.get("PIXABAY_API_KEY", "").strip()
 GCP_PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "gen-lang-client-0039928911").strip()
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SECRET_KEY) if SUPABASE_URL and SUPABASE_SECRET_KEY else None
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
@@ -56,6 +58,10 @@ def upload_to_supabase_safe(bucket: str, path: str, data: bytes, content_type: s
 
 class ProcessRequest(BaseModel):
     codigo: str
+
+
+class NotifyRecargaPayload(BaseModel):
+    recarga_id: str
 
 
 def run_cmd(cmd: list[str]):
@@ -957,6 +963,132 @@ def process_video_job(codigo: str):
     except Exception as e:
         print(f"[{codigo}] ERROR FATAL: {e}", flush=True)
         traceback.print_exc()
+
+
+@app.post("/notify/recarga")
+def notify_recarga_telegram(payload: NotifyRecargaPayload):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return {"status": "skipped", "reason": "Falta configurar Telegram"}
+
+    res = supabase.table("recargas_saldo").select("*").eq("id", payload.recarga_id).single().execute()
+    rec = res.data
+    if not rec:
+        raise HTTPException(status_code=404, detail="Recarga no encontrada")
+
+    monto = float(rec.get("monto_pen") or 0)
+    email = rec.get("email") or "Cliente"
+    titular = rec.get("codigo_operacion") or "No especificado"
+
+    texto = (
+        f"💰 *Nuevo aviso de Yape en edita.red*\n"
+        f"• *Monto:* *S/ {monto:.2f}*\n"
+        f"• *Titular Yape:* {titular}\n"
+        f"• *Cuenta:* {email}\n\n"
+        f"Revisa tu Yape y confirma:"
+    )
+
+    requests.post(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+        json={
+            "chat_id": TELEGRAM_CHAT_ID,
+            "text": texto,
+            "parse_mode": "Markdown",
+            "reply_markup": {
+                "inline_keyboard": [
+                    [
+                        {"text": f"✅ Aprobar S/ {monto:.2f}", "callback_data": f"aprobar:{rec['id']}"},
+                        {"text": "❌ Rechazar", "callback_data": f"rechazar:{rec['id']}"},
+                    ]
+                ]
+            },
+        },
+        timeout=10,
+    )
+    return {"status": "sent"}
+
+
+@app.post("/telegram/webhook")
+async def telegram_callback_webhook(request: Request):
+    body = await request.json()
+    callback = body.get("callback_query")
+    if not callback:
+        return {"ok": True}
+
+    chat_id = str((callback.get("message") or {}).get("chat", {}).get("id", ""))
+    if chat_id != TELEGRAM_CHAT_ID:
+        return {"ok": True}
+
+    data = callback.get("data", "")
+    callback_id = callback.get("id")
+    message_id = (callback.get("message") or {}).get("message_id")
+
+    if data.startswith("aprobar:"):
+        recarga_id = data.split(":", 1)[1]
+        rec_res = supabase.table("recargas_saldo").select("*").eq("id", recarga_id).single().execute()
+        rec = rec_res.data
+
+        if not rec:
+            answer_txt = "No se encontró la recarga"
+        elif rec.get("estado") == "aprobada":
+            answer_txt = "Esta recarga ya estaba aprobada"
+        else:
+            monto = round(float(rec.get("monto_pen") or 0), 2)
+            user_id = rec.get("user_id")
+            email = rec.get("email")
+
+            supabase.table("recargas_saldo").update({"estado": "aprobada"}).eq("id", recarga_id).execute()
+
+            if user_id:
+                bill_res = supabase.table("billeteras").select("*").eq("user_id", user_id).limit(1).execute()
+                if bill_res.data:
+                    saldo_actual = float(bill_res.data[0].get("saldo_pen") or 0)
+                    nuevo_saldo = round(saldo_actual + monto, 2)
+                    supabase.table("billeteras").update({"saldo_pen": nuevo_saldo}).eq("user_id", user_id).execute()
+                else:
+                    supabase.table("billeteras").insert({
+                        "user_id": user_id,
+                        "email": email,
+                        "saldo_pen": monto,
+                    }).execute()
+
+            answer_txt = f"¡Aprobado! Se sumaron S/ {monto:.2f}"
+            requests.post(
+                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/editMessageText",
+                json={
+                    "chat_id": TELEGRAM_CHAT_ID,
+                    "message_id": message_id,
+                    "text": f"✅ *RECARGA APROBADA — S/ {monto:.2f}*\nCliente: {email}",
+                    "parse_mode": "Markdown",
+                },
+                timeout=10,
+            )
+
+        requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/answerCallbackQuery",
+            json={"callback_query_id": callback_id, "text": answer_txt},
+            timeout=10,
+        )
+
+    elif data.startswith("rechazar:"):
+        recarga_id = data.split(":", 1)[1]
+        supabase.table("recargas_saldo").update({"estado": "rechazado"}).eq("id", recarga_id).execute()
+        requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/editMessageText",
+            json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "message_id": message_id,
+                "text": "❌ *RECARGA RECHAZADA* (No se recibió el Yape)",
+                "parse_mode": "Markdown",
+            },
+            timeout=10,
+        )
+        requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/answerCallbackQuery",
+            json={"callback_query_id": callback_id, "text": "Recarga rechazada"},
+            timeout=10,
+        )
+
+    return {"ok": True}
 
 
 @app.get("/health")
