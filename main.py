@@ -968,43 +968,52 @@ def process_video_job(codigo: str):
 @app.post("/notify/recarga")
 def notify_recarga_telegram(payload: NotifyRecargaPayload):
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        print("[TELEGRAM] Faltan variables TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID", flush=True)
         return {"status": "skipped", "reason": "Falta configurar Telegram"}
 
-    res = supabase.table("recargas_saldo").select("*").eq("id", payload.recarga_id).single().execute()
-    rec = res.data
-    if not rec:
-        raise HTTPException(status_code=404, detail="Recarga no encontrada")
+    try:
+        res = supabase.table("recargas_saldo").select("*").eq("id", payload.recarga_id).limit(1).execute()
+        rows = res.data or []
+        if not rows:
+            print(f"[TELEGRAM] Recarga no encontrada: {payload.recarga_id}", flush=True)
+            return {"status": "not_found", "recarga_id": payload.recarga_id}
 
-    monto = float(rec.get("monto_pen") or 0)
-    email = rec.get("email") or "Cliente"
-    titular = rec.get("codigo_operacion") or "No especificado"
+        rec = rows[0]
+        monto = float(rec.get("monto_pen") or 0)
+        email = rec.get("email") or rec.get("user_email") or "Cliente"
+        titular = rec.get("codigo_operacion") or rec.get("titular") or "No especificado"
 
-    texto = (
-        f"💰 *Nuevo aviso de Yape en edita.red*\n"
-        f"• *Monto:* *S/ {monto:.2f}*\n"
-        f"• *Titular Yape:* {titular}\n"
-        f"• *Cuenta:* {email}\n\n"
-        f"Revisa tu Yape y confirma:"
-    )
+        texto = (
+            f"💰 *Nuevo aviso de Yape en edita.red*\n"
+            f"• *Monto:* *S/ {monto:.2f}*\n"
+            f"• *Titular Yape:* {titular}\n"
+            f"• *Cuenta:* {email}\n\n"
+            f"Revisa tu Yape y confirma:"
+        )
 
-    requests.post(
-        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
-        json={
-            "chat_id": TELEGRAM_CHAT_ID,
-            "text": texto,
-            "parse_mode": "Markdown",
-            "reply_markup": {
-                "inline_keyboard": [
-                    [
-                        {"text": f"✅ Aprobar S/ {monto:.2f}", "callback_data": f"aprobar:{rec['id']}"},
-                        {"text": "❌ Rechazar", "callback_data": f"rechazar:{rec['id']}"},
+        tg_res = requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+            json={
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": texto,
+                "parse_mode": "Markdown",
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {"text": f"✅ Aprobar S/ {monto:.2f}", "callback_data": f"aprobar:{rec['id']}"},
+                            {"text": "❌ Rechazar", "callback_data": f"rechazar:{rec['id']}"},
+                        ]
                     ]
-                ]
+                },
             },
-        },
-        timeout=10,
-    )
-    return {"status": "sent"}
+            timeout=10,
+        )
+        print(f"[TELEGRAM] Respuesta API Telegram ({tg_res.status_code}): {tg_res.text}", flush=True)
+        return {"status": "sent", "telegram_code": tg_res.status_code}
+    except Exception as err:
+        print(f"[TELEGRAM] Error en notify_recarga: {err}", flush=True)
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(err))
 
 
 @app.post("/telegram/webhook")
