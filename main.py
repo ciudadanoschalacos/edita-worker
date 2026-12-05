@@ -1,5 +1,6 @@
 import os
 import re
+import math
 import json
 import time
 import base64
@@ -171,12 +172,12 @@ def get_gcp_access_token() -> str:
     return ""
 
 
-def generate_google_text(prompt: str, json_mode: bool = False) -> str:
+def generate_google_text(prompt: str, json_mode: bool = False, prefer_pro: bool = False) -> str:
     token = get_gcp_access_token()
     if not token or not GCP_PROJECT_ID:
         raise RuntimeError("No hay token GCP o GCP_PROJECT_ID configurado para Gemini")
 
-    gen_config: dict = {"temperature": 0.6}
+    gen_config: dict = {"temperature": 0.45 if prefer_pro else 0.6}
     if json_mode:
         gen_config["responseMimeType"] = "application/json"
 
@@ -190,11 +191,18 @@ def generate_google_text(prompt: str, json_mode: bool = False) -> str:
         "generationConfig": gen_config,
     }
 
-    endpoints = [
-        f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
-        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-2.5-flash-lite:generateContent",
-        f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
-    ]
+    if prefer_pro:
+        endpoints = [
+            f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+            f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash:generateContent",
+            f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+        ]
+    else:
+        endpoints = [
+            f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+            f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+            f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+        ]
 
     last_err = ""
     for url in endpoints:
@@ -205,7 +213,7 @@ def generate_google_text(prompt: str, json_mode: bool = False) -> str:
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
             }
-            res = requests.post(url, headers=headers, json=payload, timeout=60)
+            res = requests.post(url, headers=headers, json=payload, timeout=90)
             if res.status_code == 200:
                 data = res.json()
                 candidates = data.get("candidates") or []
@@ -413,6 +421,63 @@ def animate_scene_with_gemini_video(
     except Exception as err:
         print(f"[{codigo}] Vertex Veo exception (escena {idx}): {err}", flush=True)
     return ""
+
+
+def build_stickman_code_with_gemini(script_text: str, words: list[dict], total_dur: float) -> dict:
+    """Usa Vertex AI (Gemini) para generar palabras.ts, base.ts, mundo.tsx y Fregona.tsx para Estudio Stickman 3D."""
+    palabras_rows = ",\n  ".join(
+        f'[{json.dumps(w["word"], ensure_ascii=False)}, {round(w["start"], 2)}, {round(w["end"], 2)}]'
+        for w in words
+    )
+    palabras_ts = f"export const PALABRAS: [string, number, number][] = [\n  {palabras_rows},\n];\n"
+    fin_sec = round(total_dur + 0.7, 2)
+
+    prompt = f"""
+Eres un director técnico senior de Remotion + Three.js para el kit 'Estudio Stickman (v4)'.
+Genera el código TypeScript válido y completo para un short vertical (1080x1920) de {total_dur:.2f}s basado en esta narración y tiempos exactos.
+
+GUION NARRADO:
+{script_text}
+
+TIEMPOS EXACTOS POR PALABRA (segundos):
+{palabras_rows}
+
+REGLAS TÉCNICAS ESTRICTAS (DEBEN COMPILAR CON tsc --noEmit SIN ERRORES):
+1. Personajes disponibles en `ASPECTO` (importado de `./personaje`):
+   SOLO usa como `tipo` en `<Stickman id="..." tipo="..." pose={{...}} />` uno de estos 10 literales exactos:
+   "soldado" | "ingeniero" | "mujer" | "vdlt" | "maestra" | "alumno" | "artesano" | "carrion" | "medico" | "paciente"
+   (El `id` sí puede ser cualquier string descriptivo como "protagonista", "cliente", "jefe", etc.).
+2. Objetos disponibles en `./objetos` (importables desde `./objetos`):
+   `Cartel`, `Flexo`, `FrascoSangre`, `Lanceta`, `Libreta`, `Peana`, `Patente`, `Jeringuilla`, `Cubo`, `Avion`, `Fregona`.
+   Para mesas, escritorios, mostradores, camas o estantes usa `<Caja p={{[x, y, z]}} s={{[w, h, d]}} color={{0x8a5d3b}} rough={{0.6}} nombre="mesa" />` y `<Pared ancho={{14}} alto={{5}} z={{-3.5}} color={{0xdfe9e8}} />`.
+3. `base.ts`:
+   - Define `SALAS` con 2 a 4 salas separadas por -30 en Z (ej: `export const SALAS = {{ sala1: 0, sala2: -30, sala3: -60 }} as const; export type Sala = keyof typeof SALAS;`).
+   - DEBE exportar exactamente: `FPS = 30`, `W = 1080`, `H = 1920`, `clamp`, `mix`, `suave`, `sale`, `pop`, `hash`, `caida`, `contactos`, `V3`, `v3`, `SALAS`, `Sala`, `enSala`, `ROT_SALA = Math.PI / 2`, `lienzo`.
+4. `mundo.tsx`:
+   - Importa `{{ SALAS, Sala, V3, clamp, enSala, hash, lienzo, mix, pop, sale, suave, ROT_SALA }}` de `./base`, `{{ Pose, Stickman, cabezaDe, vivo }}` de `./personaje`, `{{ InfoSujeto, PlanoCualquiera, Sujetos, camaraPorPlanos }}` de `./camara`, y los objetos necesarios de `./objetos`.
+   - Exporta `export const TT = {{ ... , FIN: {fin_sec} }};` con tiempos clave sacados de la tabla de palabras.
+   - Exporta `export const sujetos: Sujetos = (sala, id, t) => {{ ... }};` cubriendo CADA `id` de sujeto usado en `PLANOS` para cada sala (`actor(pose)` para personajes, `cosa(pos, tam, mira)` para objetos/salas).
+   - Exporta `export const PLANOS: PlanoCualquiera[] = [ ... ];` con un plano cada 1.8 a 3.2s (`t`, `sala`, `sujeto`, `tipo`: "general"|"entero"|"medio"|"primer"|"detalle", `angulo`: "frente"|"izq"|"dcha", `mov`: "acercar"|"alejar"|"rodearIzq"|"rodearDcha"|"quieto"). El último plano en `t: {round(max(0.5, total_dur - 1.2), 2)}` repite el encuadre del primer plano para bucle perfecto.
+   - Exporta `export const camara = (t: number) => camaraPorPlanos(PLANOS, t, sujetos);`, `export const Entorno: React.FC = ...` y `export const Mundo: React.FC<{{ t: number; pos: THREE.Vector3; look: THREE.Vector3 }}> = ...`.
+   - Luces seguras: nunca pongas `pointLight` con `intensity > 2` ni materiales con `emissiveIntensity > 0.6`. Carteles dentro del mundo con `tam >= 115`. Brazos IK a <= 0.65m del hombro y personajes separados al menos 0.6m de los muebles para no atravesarlos.
+5. `Fregona.tsx`:
+   - Mantén EXACTAMENTE el nombre de exportación `export const Fregona: React.FC<{{ limpio?: boolean; revisar?: boolean }}>` y `export const DUR = Math.round(TT.FIN * FPS);`.
+   - Actualiza `const SONIDOS: Ev[] = [ ... ];` usando tiempos reales de los cambios de plano y momentos clave de esta historia, con tipos válidos (`"whoosh"`, `"whoosh2"`, `"whoosh3"`, `"whoosh4"`, `"pop"`, `"click"`, `"papel"`, `"cristal"`, `"golpe"`, `"pagina"`, `"sub"`, `"logro"`, `"campana"`).
+
+Devuelve ÚNICAMENTE un JSON válido (sin bloques markdown) con exactamente estas 3 llaves string:
+{{
+  "base_ts": "código TypeScript completo de src/base.ts",
+  "mundo_tsx": "código TypeScript completo de src/mundo.tsx",
+  "fregona_tsx": "código TypeScript completo de src/Fregona.tsx"
+}}
+"""
+    raw = generate_google_text(prompt, json_mode=True, prefer_pro=True)
+    parsed = json.loads(raw)
+    for k in ("base_ts", "mundo_tsx", "fregona_tsx"):
+        if k not in parsed or not str(parsed[k]).strip():
+            raise ValueError(f"Gemini no devolvió la llave requerida: {k}")
+    parsed["palabras_ts"] = palabras_ts
+    return parsed
 
 
 def generate_story_layered_scenes(
@@ -636,7 +701,7 @@ def plan_editorial_scenes(
             f"'hero_title', 'checklist', 'pills', 'comparison' o 'clock_timer'.\n"
             f"Devuelve un JSON con:\n"
             f"1. 'cards': maximo 3 escenas usando 'start' y 'end' exactos de la frase (3.0s a 5.0s, sin superponerse). "
-            f"Incluye 'start', 'end', 'theme', 'surface', 'type', 'layout': 'split', 'title', 'subtitle', 'statValue', 'items', 'imagePrompt'.\n"
+            f"Incluye 'start', 'end', 'theme', 'surface', 'type', 'layout' (alterna 'split' y 'floating'), 'title', 'subtitle', 'statValue', 'items', 'imagePrompt'.\n"
             f"2. 'clips': maximo 2 momentos donde NO haya card para ventana flotante B-roll: {{'start': float, 'duration': 2.6, 'query': '2 palabras en ingles'}}.\n"
         )
 
@@ -864,13 +929,24 @@ def process_video_job(codigo: str):
 
                 should_expand = tipo_texto == "idea" or (tipo_texto == "" and len(guion_texto.split()) < 35)
                 if should_expand:
-                    script_prompt = (
-                        f"Eres un guionista experto en Reels y TikToks educativos/virales. "
-                        f"Toma esta idea del cliente y redacta un guion listo para narrar en espanol "
-                        f"de entre 105 y 140 palabras (~45 segundos), dividido en 6 a 8 oraciones claras y directas:\n"
-                        f"Idea: '{guion_texto}'\n\n"
-                        f"Devuelve UNICAMENTE el texto narrado limpio con buena puntuacion (puntos y comas), sin titulos ni emojis."
-                    )
+                    if modalidad == "stickman_3d":
+                        script_prompt = (
+                            f"Eres un guionista viral de Shorts animados (Estudio Stickman). "
+                            f"Toma esta idea o historia real y escribe un guion narrado en espanol de 110 a 125 palabras (~42 segundos) siguiendo esta formula:\n"
+                            f"1. Primera frase: alguien haciendo una accion concreta, en menos de 15 palabras (prohibido '¿Sabias que...?').\n"
+                            f"2. Frases cortas y directas, maximo 3 cifras en todo el guion.\n"
+                            f"3. Giro sorprendente al final y una ultima frase corta que se pueda citar.\n"
+                            f"Tema: '{guion_texto}'\n\n"
+                            f"Devuelve UNICAMENTE el texto narrado limpio, sin titulos ni emojis."
+                        )
+                    else:
+                        script_prompt = (
+                            f"Eres un guionista experto en Reels y TikToks educativos/virales. "
+                            f"Toma esta idea del cliente y redacta un guion listo para narrar en espanol "
+                            f"de entre 105 y 140 palabras (~45 segundos), dividido en 6 a 8 oraciones claras y directas:\n"
+                            f"Idea: '{guion_texto}'\n\n"
+                            f"Devuelve UNICAMENTE el texto narrado limpio con buena puntuacion (puntos y comas), sin titulos ni emojis."
+                        )
                     full_text = generate_google_text(script_prompt, json_mode=False)
                 else:
                     palabras = guion_texto.split()
@@ -892,19 +968,61 @@ def process_video_job(codigo: str):
                         )
                     words = getattr(tr, "words", []) or []
 
-                run_cmd([
-                    "ffmpeg", "-y", "-threads", "2", "-i", tts_raw_path,
-                    "-af", "loudnorm=I=-15:TP=-1.5:LRA=11",
-                    "-c:a", "libmp3lame", "-b:a", "192k",
-                    tts_norm_path
-                ])
+                if modalidad == "stickman_3d":
+                    wav_path = os.path.join(tmp, "voz.wav")
+                    run_cmd([
+                        "ffmpeg", "-y", "-threads", "2", "-i", tts_raw_path,
+                        "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+                        "-ar", "44100", "-ac", "1", "-c:a", "pcm_s16le",
+                        wav_path
+                    ])
+                    with open(wav_path, "rb") as wf:
+                        media_public_url = upload_to_supabase_safe(
+                            "videos-editados", f"{codigo}/voz.wav", wf.read(), "audio/wav"
+                        )
+                else:
+                    run_cmd([
+                        "ffmpeg", "-y", "-threads", "2", "-i", tts_raw_path,
+                        "-af", "loudnorm=I=-15:TP=-1.5:LRA=11",
+                        "-c:a", "libmp3lame", "-b:a", "192k",
+                        tts_norm_path
+                    ])
+                    voice_storage_path = f"{codigo}/voice_track.mp3"
+                    with open(tts_norm_path, "rb") as vf:
+                        supabase.storage.from_("videos-editados").upload(
+                            voice_storage_path, vf.read(), {"content-type": "audio/mpeg", "upsert": "true"}
+                        )
+                    media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
 
-                voice_storage_path = f"{codigo}/voice_track.mp3"
-                with open(tts_norm_path, "rb") as vf:
-                    supabase.storage.from_("videos-editados").upload(
-                        voice_storage_path, vf.read(), {"content-type": "audio/mpeg", "upsert": "true"}
-                    )
-                media_public_url = supabase.storage.from_("videos-editados").get_public_url(voice_storage_path)
+            gh_repo = os.environ.get("GITHUB_REPO", "")
+            gh_token = os.environ.get("GITHUB_TOKEN", "")
+
+            if modalidad == "stickman_3d":
+                max_sec = max((w["end"] for w in words), default=35.0)
+                code_bundle = build_stickman_code_with_gemini(full_text, words, max_sec)
+                payload_b64 = base64.b64encode(
+                    json.dumps(code_bundle, ensure_ascii=False).encode("utf-8")
+                ).decode("utf-8")
+
+                gh_res = requests.post(
+                    f"https://api.github.com/repos/{gh_repo}/dispatches",
+                    headers={
+                        "Authorization": f"Bearer {gh_token}",
+                        "Accept": "application/vnd.github+json",
+                    },
+                    json={
+                        "event_type": "render-stickman",
+                        "client_payload": {
+                            "codigo": codigo,
+                            "audio_url": media_public_url,
+                            "dur_sec": str(math.ceil(max_sec + 2)),
+                            "payload_b64": payload_b64,
+                        },
+                    },
+                    timeout=20,
+                )
+                print(f"[{codigo}] GitHub Actions Stickman 3D disparado: status={gh_res.status_code}, dur={max_sec:.1f}s", flush=True)
+                return
 
             if modalidad in ("story_animated", "story_animated_pro"):
                 is_pro = modalidad == "story_animated_pro"
@@ -941,8 +1059,6 @@ def process_video_job(codigo: str):
                 }
                 scene_count = len(cards_plan)
 
-            gh_repo = os.environ.get("GITHUB_REPO", "")
-            gh_token = os.environ.get("GITHUB_TOKEN", "")
             gh_res = requests.post(
                 f"https://api.github.com/repos/{gh_repo}/dispatches",
                 headers={
