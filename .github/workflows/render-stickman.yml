@@ -14,8 +14,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
-          cache-dependency-path: stickman/package.json
 
       - uses: google-github-actions/auth@v2
         with:
@@ -23,7 +21,9 @@ jobs:
 
       - name: Instalar dependencias Stickman
         working-directory: stickman
-        run: npm ci
+        run: |
+          npm install
+          npm install @supabase/supabase-js --no-save
 
       - name: Descargar voz y escribir archivos generados por Vertex AI
         working-directory: stickman
