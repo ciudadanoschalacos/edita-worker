@@ -442,7 +442,7 @@ GUION:
 PALABRAS Y TIEMPOS (s):
 {palabras_rows}
 
-REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (PROHIBIDO INVENTAR PROPS O USAR TIPOS COMO FUNCIONES):
+REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (SI INVENTAS UN CAMPO FALLARÁ tsc --noEmit):
 1. IMPORTS EXACTOS:
    `import React from "react";`
    `import * as THREE from "three";`
@@ -451,38 +451,46 @@ REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (PROHIBIDO INVENTAR PROPS O USAR TIPOS COMO
    `import {{ Cartel, Flexo, FrascoSangre, Lanceta, Libreta, Peana, Patente, Jeringuilla, Cubo }} from "./objetos";`
    `import {{ InfoSujeto, PlanoCualquiera, Sujetos, camaraPorPlanos }} from "./camara";`
 
-2. `V3`, `Sala` y `Pose` SON SOLO TIPOS DE TYPESCRIPT (`type V3 = [number, number, number]`). NUNCA escribas `V3(...)`, `Sala(...)` ni `Pose(...)`. Escribe tuplas literales `[0, 0, 0]`.
+2. ESTRUCTURA EXACTA DE `Pose` (PROHIBIDO USAR `p`, `flex` o `inclinacion`):
+   `type Pose = {{`
+   `  pos: V3; // SIEMPRE 'pos', NUNCA 'p'`
+   `  giro: number;`
+   `  cara?: "normal" | "feliz" | "sorpresa" | "guino" | "concentrado" | "parpadeo";`
+   `  cabeza?: {{ giro?: number; cabeceo?: number; ladeo?: number }}; // SOLO giro, cabeceo, ladeo`
+   `  brazoIzq?: {{ mano: V3; codo?: V3 }}; // SOLO mano y codo (coordenadas mundiales cerca del cuerpo)`
+   `  brazoDch?: {{ mano: V3; codo?: V3 }}; // SOLO mano y codo`
+   `  piernaIzq?: {{ pie: V3; rodilla?: V3 }}; // SOLO pie y rodilla`
+   `  piernaDch?: {{ pie: V3; rodilla?: V3 }}; // SOLO pie y rodilla`
+   `  agacha?: number;`
+   `  sentado?: boolean;`
+   `}}`
+   Ejemplo válido de Pose:
+   `const poseActor: Pose = {{ pos: [-0.6, 0, 0.2], giro: 0.4, cara: "concentrado", cabeza: {{ giro: 0.2, cabeceo: -0.1 }}, brazoDch: {{ mano: [-0.2, 1.15, 0.55] }} }};`
 
-3. PROPS EXACTAS DE CADA COMPONENTE (NO USES OTRAS):
-   - `<Cartel pos={{[0, 2.8, -3.9]}} ancho={{4.6}} alto={{1.1}} lineas={{["LINEA 1", "LINEA 2"]}} color="#181818" fondo="#f7f2e4" tam={{120}} />` (NO tiene prop `texto` ni `opacidad`, usa `lineas` array de strings).
-   - `<Peana pos={{[1.0, 0, 0.7]}} sube={{1}} />` (usa `sube`, NO `scale`).
-   - `<Libreta pos={{[0.4, 0.87, -0.7]}} rot={{[0, 0, 0]}} escala={{1}} />` (usa `escala`, NO `scale`).
+3. PROPS EXACTAS DE COMPONENTES:
+   - `<Cartel pos={{[0, 2.8, -3.9]}} ancho={{4.6}} alto={{1.1}} lineas={{["TITULO", "SUBTITULO"]}} color="#181818" fondo="#f7f2e4" tam={{120}} />`
+   - `<Peana pos={{[1.0, 0, 0.7]}} sube={{1}} />`
+   - `<Libreta pos={{[0.4, 0.87, -0.7]}} rot={{[0, 0, 0]}} escala={{1}} />`
    - `<Lanceta pos={{[0.05, 0.87, -0.65]}} rot={{[Math.PI / 2, 0, 0]}} escala={{1}} brillo={{0}} />`
    - `<FrascoSangre pos={{[-0.45, 0.85, -0.65]}} escala={{1}} />`
    - `<Flexo pos={{[0.75, 0.83, -0.05]}} encendido={{0.1}} />`
    - `<Cubo pos={{[0.8, 0, 0.2]}} tipo="simple" escala={{1}} />`
-   - `<Stickman id="actor1" tipo="ingeniero" pose={{vivo(pose, t, 1)}} />` -> `tipo` SOLO puede ser uno de: `"soldado" | "ingeniero" | "mujer" | "vdlt" | "maestra" | "alumno" | "artesano" | "carrion" | "medico" | "paciente"`.
-   - Para suelo, paredes y muebles define localmente:
-     `const Caja: React.FC<{{ p: V3; s: V3; color: number | string; rough?: number; nombre?: string }}> = ({{ p, s, color, rough = 0.7, nombre = "mueble" }}) => (<mesh position={{p}} castShadow receiveShadow userData={{{{ solido: nombre }}}}><boxGeometry args={{s}} /><meshStandardMaterial color={{color}} roughness={{rough}} /></mesh>);`
-     `const Suelo: React.FC<{{ ancho: number; fondo: number; z?: number; color?: number }}> = ({{ ancho, fondo, z = 0, color = 0xd8dfd8 }}) => (<mesh rotation={{[-Math.PI / 2, 0, 0]}} position={{[0, 0, z]}} receiveShadow><planeGeometry args={{[ancho, fondo]}} /><meshStandardMaterial color={{color}} roughness={{0.6}} /></mesh>);`
-     `const Pared: React.FC<{{ ancho: number; alto: number; z: number; color?: number }}> = ({{ ancho, alto, z, color = 0xdfe9e8 }}) => (<mesh position={{[0, alto / 2, z]}} receiveShadow userData={{{{ pared: true }}}}><planeGeometry args={{[ancho, alto]}} /><meshStandardMaterial color={{color}} roughness={{0.9}} /></mesh>);`
+   - `<Stickman id="actor1" tipo="ingeniero" pose={{vivo(poseActor, t, 1)}} />` -> `tipo` SOLO puede ser uno de: `"soldado" | "ingeniero" | "mujer" | "vdlt" | "maestra" | "alumno" | "artesano" | "carrion" | "medico" | "paciente"`.
+   - Define localmente `Caja`, `Suelo` y `Pared` usando `<mesh position={{...}}>` y `<boxGeometry>` / `<planeGeometry>`.
 
-4. `enSala(sala, p)` recibe EXACTAMENTE 2 argumentos: `(sala: Sala, p: V3)` y devuelve `THREE.Vector3`.
+4. `enSala(sala, p)` recibe EXACTAMENTE 2 argumentos: `(sala: Sala, p: V3)`.
 
-5. `sujetos` ES UNA FUNCIÓN `(sala, id, t) => InfoSujeto`, NO UN OBJETO:
+5. `sujetos` ES UNA FUNCIÓN `(sala, id, t) => InfoSujeto`:
    `const actor = (pose: Pose): InfoSujeto => ({{ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true }});`
    `const cosa = (p: V3, tam: number, mira = 0): InfoSujeto => ({{ p, tam, mira }});`
-   `export const sujetos: Sujetos = (sala, id, t) => {{ ... }};`
-   Usa SOLO las salas `"hospital"`, `"aula"`, `"estudio"`, `"clinica"`. Cubre cada `(sala, id)` que aparezca en `PLANOS` y al final devuelve `cosa([0, 1.5, 0], 3.5, 0)` como fallback seguro para no lanzar excepciones.
+   `export const sujetos: Sujetos = (sala, id, t) => {{ ... return cosa([0, 1.5, 0], 3.5, 0); }};`
+   Usa SOLO las salas `"hospital"`, `"aula"`, `"estudio"`, `"clinica"`.
 
 6. `PLANOS`:
    `export const PLANOS: PlanoCualquiera[] = [ ... ];`
    Cada item tiene SOLO: `{{ t: 0.0, sala: "hospital", sujeto: "actor1", tipo: "entero", angulo: "izq", mov: "acercar" }}`.
-   Valores válidos:
-   - `tipo`: `"general" | "entero" | "medio" | "primer" | "detalle"`
-   - `angulo`: `"frente" | "izq" | "dcha" | "espalda"` (PROHIBIDO usar `mirada`).
-   - `mov`: `"acercar" | "alejar" | "rodearIzq" | "rodearDcha" | "quieto"`
-   El último plano en `t: {loop_sec}` repite el primer plano para hacer bucle.
+   Valores válidos: `tipo`: `"general" | "entero" | "medio" | "primer" | "detalle"`, `angulo`: `"frente" | "izq" | "dcha" | "espalda"`, `mov`: `"acercar" | "alejar" | "rodearIzq" | "rodearDcha" | "quieto"`.
+   El último plano en `t: {loop_sec}` repite el primer plano para bucle.
 
 7. EXPORTS OBLIGATORIOS AL FINAL:
    - `export const TT = {{ FIN: {fin_sec} }};`
