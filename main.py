@@ -181,31 +181,35 @@ def generate_google_text(prompt: str, json_mode: bool = False, prefer_pro: bool 
     if json_mode:
         gen_config["responseMimeType"] = "application/json"
 
-    payload = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [{"text": prompt}],
-            }
-        ],
-        "generationConfig": gen_config,
-    }
-
     if prefer_pro:
         endpoints = [
-            f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
             f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash:generateContent",
             f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
+            f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
         ]
     else:
         endpoints = [
             f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash-lite:generateContent",
             f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-2.5-flash-lite:generateContent",
-            f"https://aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/global/publishers/google/models/gemini-3-flash-preview:generateContent",
+            f"https://us-central1-aiplatform.googleapis.com/v1/projects/{GCP_PROJECT_ID}/locations/us-central1/publishers/google/models/gemini-2.5-flash:generateContent",
         ]
 
     last_err = ""
     for url in endpoints:
+        req_gen_config = dict(gen_config)
+        if "gemini-2.5-flash:" in url:
+            req_gen_config["thinkingConfig"] = {"thinkingBudget": 0}
+
+        payload = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [{"text": prompt}],
+                }
+            ],
+            "generationConfig": req_gen_config,
+        }
+
         for attempt in range(4):
             if attempt > 0:
                 token = get_gcp_access_token() or token
@@ -213,7 +217,7 @@ def generate_google_text(prompt: str, json_mode: bool = False, prefer_pro: bool 
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
             }
-            res = requests.post(url, headers=headers, json=payload, timeout=180)
+            res = requests.post(url, headers=headers, json=payload, timeout=90)
             if res.status_code == 200:
                 data = res.json()
                 candidates = data.get("candidates") or []
