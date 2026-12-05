@@ -446,7 +446,7 @@ GUION:
 PALABRAS Y TIEMPOS (s):
 {palabras_rows}
 
-REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (SI INVENTAS UN CAMPO FALLARÁ tsc --noEmit):
+REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (PROHIBIDO INVENTAR CAMPOS):
 1. IMPORTS EXACTOS:
    `import React from "react";`
    `import * as THREE from "three";`
@@ -455,21 +455,18 @@ REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (SI INVENTAS UN CAMPO FALLARÁ tsc --noEmit
    `import {{ Cartel, Flexo, FrascoSangre, Lanceta, Libreta, Peana, Patente, Jeringuilla, Cubo }} from "./objetos";`
    `import {{ InfoSujeto, PlanoCualquiera, Sujetos, camaraPorPlanos }} from "./camara";`
 
-2. ESTRUCTURA EXACTA DE `Pose` (PROHIBIDO USAR `p`, `flex` o `inclinacion`):
+2. ESTRUCTURA EXACTA DE `Pose` EN `./personaje` (USA SOLO ESTAS LLAVES EXACTAS):
    `type Pose = {{`
-   `  pos: V3; // SIEMPRE 'pos', NUNCA 'p'`
+   `  pos: V3;`
    `  giro: number;`
    `  cara?: "normal" | "feliz" | "sorpresa" | "guino" | "concentrado" | "parpadeo";`
-   `  cabeza?: {{ giro?: number; cabeceo?: number; ladeo?: number }}; // SOLO giro, cabeceo, ladeo`
-   `  brazoIzq?: {{ mano: V3; codo?: V3 }}; // SOLO mano y codo (coordenadas mundiales cerca del cuerpo)`
-   `  brazoDch?: {{ mano: V3; codo?: V3 }}; // SOLO mano y codo`
-   `  piernaIzq?: {{ pie: V3; rodilla?: V3 }}; // SOLO pie y rodilla`
-   `  piernaDch?: {{ pie: V3; rodilla?: V3 }}; // SOLO pie y rodilla`
-   `  agacha?: number;`
-   `  sentado?: boolean;`
+   `  cabeza?: {{ giro?: number; cabeceo?: number; ladeo?: number }};`
+   `  brazoI?: {{ mano: V3; codo?: V3 }}; // OJO: se llama brazoI (NO brazoIzq)`
+   `  brazoD?: {{ mano: V3; codo?: V3 }}; // OJO: se llama brazoD (NO brazoDch)`
+   `  piernaI?: {{ pie: V3; rodilla?: V3 }}; // OJO: se llama piernaI`
+   `  piernaD?: {{ pie: V3; rodilla?: V3 }}; // OJO: se llama piernaD`
+   `  agacha?: number; // 0 a 0.45 (NO existe 'sentado')`
    `}}`
-   Ejemplo válido de Pose:
-   `const poseActor: Pose = {{ pos: [-0.6, 0, 0.2], giro: 0.4, cara: "concentrado", cabeza: {{ giro: 0.2, cabeceo: -0.1 }}, brazoDch: {{ mano: [-0.2, 1.15, 0.55] }} }};`
 
 3. PROPS EXACTAS DE COMPONENTES:
    - `<Cartel pos={{[0, 2.8, -3.9]}} ancho={{4.6}} alto={{1.1}} lineas={{["TITULO", "SUBTITULO"]}} color="#181818" fondo="#f7f2e4" tam={{120}} />`
@@ -480,9 +477,9 @@ REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (SI INVENTAS UN CAMPO FALLARÁ tsc --noEmit
    - `<Flexo pos={{[0.75, 0.83, -0.05]}} encendido={{0.1}} />`
    - `<Cubo pos={{[0.8, 0, 0.2]}} tipo="simple" escala={{1}} />`
    - `<Stickman id="actor1" tipo="ingeniero" pose={{vivo(poseActor, t, 1)}} />` -> `tipo` SOLO puede ser uno de: `"soldado" | "ingeniero" | "mujer" | "vdlt" | "maestra" | "alumno" | "artesano" | "carrion" | "medico" | "paciente"`.
-   - Define localmente `Caja`, `Suelo` y `Pared` usando `<mesh position={{...}}>` y `<boxGeometry>` / `<planeGeometry>`.
+   - Define localmente `Caja`, `Suelo` y `Pared` con `<mesh>` y `<boxGeometry>` / `<planeGeometry>`.
 
-4. `enSala(sala, p)` recibe EXACTAMENTE 2 argumentos: `(sala: Sala, p: V3)`.
+4. `enSala(sala, p)` recibe 2 argumentos: `(sala: Sala, p: V3)`.
 
 5. `sujetos` ES UNA FUNCIÓN `(sala, id, t) => InfoSujeto`:
    `const actor = (pose: Pose): InfoSujeto => ({{ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true }});`
