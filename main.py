@@ -424,7 +424,7 @@ def animate_scene_with_gemini_video(
 
 
 def build_stickman_code_with_gemini(script_text: str, words: list[dict], total_dur: float) -> dict:
-    """Usa Vertex AI (Gemini) para generar palabras.ts, base.ts, mundo.tsx y Fregona.tsx para Estudio Stickman 3D."""
+    """Usa Vertex AI (gemini-2.5-flash) para generar palabras.ts y mundo.tsx en ~15s."""
     palabras_rows = ",\n  ".join(
         f'[{json.dumps(w["word"], ensure_ascii=False)}, {round(w["start"], 2)}, {round(w["end"], 2)}]'
         for w in words
@@ -433,43 +433,38 @@ def build_stickman_code_with_gemini(script_text: str, words: list[dict], total_d
     fin_sec = round(total_dur + 0.7, 2)
 
     prompt = f"""
-Eres un director técnico senior de Remotion + Three.js para el kit 'Estudio Stickman (v4)'.
-Genera el código TypeScript válido y completo para un short vertical (1080x1920) de {total_dur:.2f}s basado en esta narración y tiempos exactos.
+Genera ÚNICAMENTE el archivo TypeScript `src/mundo.tsx` (sin markdown) para Remotion + Three.js ('Estudio Stickman') basado en este guion de {total_dur:.2f}s.
 
-GUION NARRADO:
+GUION:
 {script_text}
 
-TIEMPOS EXACTOS POR PALABRA (segundos):
+PALABRAS Y TIEMPOS (s):
 {palabras_rows}
 
-REGLAS TÉCNICAS ESTRICTAS (DEBEN COMPILAR CON tsc --noEmit SIN ERRORES):
-1. Personajes disponibles en `ASPECTO` (importado de `./personaje`):
-   SOLO usa como `tipo` en `<Stickman id="..." tipo="..." pose={{...}} />` uno de estos 10 literales exactos:
-   "soldado" | "ingeniero" | "mujer" | "vdlt" | "maestra" | "alumno" | "artesano" | "carrion" | "medico" | "paciente"
-   (El `id` sí puede ser cualquier string descriptivo como "protagonista", "cliente", "jefe", etc.).
-2. Objetos disponibles en `./objetos` (importables desde `./objetos`):
-   `Cartel`, `Flexo`, `FrascoSangre`, `Lanceta`, `Libreta`, `Peana`, `Patente`, `Jeringuilla`, `Cubo`, `Avion`, `Fregona`.
-   Para mesas, escritorios, mostradores, camas o estantes usa `<Caja p={{[x, y, z]}} s={{[w, h, d]}} color={{0x8a5d3b}} rough={{0.6}} nombre="mesa" />` y `<Pared ancho={{14}} alto={{5}} z={{-3.5}} color={{0xdfe9e8}} />`.
-3. `base.ts`:
-   - Define `SALAS` con 2 a 4 salas separadas por -30 en Z (ej: `export const SALAS = {{ sala1: 0, sala2: -30, sala3: -60 }} as const; export type Sala = keyof typeof SALAS;`).
-   - DEBE exportar exactamente: `FPS = 30`, `W = 1080`, `H = 1920`, `clamp`, `mix`, `suave`, `sale`, `pop`, `hash`, `caida`, `contactos`, `V3`, `v3`, `SALAS`, `Sala`, `enSala`, `ROT_SALA = Math.PI / 2`, `lienzo`.
-4. `mundo.tsx`:
-   - Importa `{{ SALAS, Sala, V3, clamp, enSala, hash, lienzo, mix, pop, sale, suave, ROT_SALA }}` de `./base`, `{{ Pose, Stickman, cabezaDe, vivo }}` de `./personaje`, `{{ InfoSujeto, PlanoCualquiera, Sujetos, camaraPorPlanos }}` de `./camara`, y los objetos necesarios de `./objetos`.
-   - Exporta `export const TT = {{ ... , FIN: {fin_sec} }};` con tiempos clave sacados de la tabla de palabras.
-   - Exporta `export const sujetos: Sujetos = (sala, id, t) => {{ ... }};` cubriendo CADA `id` de sujeto usado en `PLANOS` para cada sala (`actor(pose)` para personajes, `cosa(pos, tam, mira)` para objetos/salas).
-   - Exporta `export const PLANOS: PlanoCualquiera[] = [ ... ];` con un plano cada 1.8 a 3.2s (`t`, `sala`, `sujeto`, `tipo`: "general"|"entero"|"medio"|"primer"|"detalle", `angulo`: "frente"|"izq"|"dcha", `mov`: "acercar"|"alejar"|"rodearIzq"|"rodearDcha"|"quieto"). El último plano en `t: {round(max(0.5, total_dur - 1.2), 2)}` repite el encuadre del primer plano para bucle perfecto.
-   - Exporta `export const camara = (t: number) => camaraPorPlanos(PLANOS, t, sujetos);`, `export const Entorno: React.FC = ...` y `export const Mundo: React.FC<{{ t: number; pos: THREE.Vector3; look: THREE.Vector3 }}> = ...`.
-   - Luces seguras: nunca pongas `pointLight` con `intensity > 2` ni materiales con `emissiveIntensity > 0.6`. Carteles dentro del mundo con `tam >= 115`. Brazos IK a <= 0.65m del hombro y personajes separados al menos 0.6m de los muebles para no atravesarlos.
-5. `Fregona.tsx`:
-   - Mantén EXACTAMENTE el nombre de exportación `export const Fregona: React.FC<{{ limpio?: boolean; revisar?: boolean }}>` y `export const DUR = Math.round(TT.FIN * FPS);`.
-   - Actualiza `const SONIDOS: Ev[] = [ ... ];` usando tiempos reales de los cambios de plano y momentos clave de esta historia, con tipos válidos (`"whoosh"`, `"whoosh2"`, `"whoosh3"`, `"whoosh4"`, `"pop"`, `"click"`, `"papel"`, `"cristal"`, `"golpe"`, `"pagina"`, `"sub"`, `"logro"`, `"campana"`).
+REGLAS OBLIGATORIAS:
+1. Importa exactamente:
+   `import React from "react";`
+   `import * as THREE from "three";`
+   `import {{ useThree }} from "@react-three/fiber";`
+   `import {{ SALAS, Sala, V3, clamp, enSala, hash, lienzo, mix, pop, sale, suave, ROT_SALA }} from "./base";`
+   `import {{ Pose, Stickman, cabezaDe, vivo }} from "./personaje";`
+   `import {{ Cartel, Flexo, FrascoSangre, Lanceta, Libreta, Peana, Patente, Jeringuilla, Cubo }} from "./objetos";`
+   `import {{ InfoSujeto, PlanoCualquiera, Sujetos, camaraPorPlanos }} from "./camara";`
+2. Usa SOLO las 4 salas definidas en `./base`: `"hospital"`, `"aula"`, `"estudio"`, `"clinica"`.
+3. Usa SOLO personajes válidos en `tipo`: `"soldado"`, `"ingeniero"`, `"mujer"`, `"vdlt"`, `"maestra"`, `"alumno"`, `"artesano"`, `"carrion"`, `"medico"`, `"paciente"`.
+4. Exporta `TT` (con `FIN: {fin_sec}`), `sujetos`, `PLANOS` (un plano cada ~2.2s, el último repite el primero para bucle), `camara`, `Entorno` y `Mundo`.
+5. Mantén `pointLight` intensity <= 2, `emissiveIntensity` <= 0.6 y carteles con `tam >= 115`.
 
-Devuelve ÚNICAMENTE un JSON válido (sin bloques markdown) con exactamente estas 3 llaves string:
-{{
-  "base_ts": "código TypeScript completo de src/base.ts",
-  "mundo_tsx": "código TypeScript completo de src/mundo.tsx",
-  "fregona_tsx": "código TypeScript completo de src/Fregona.tsx"
-}}
+Devuelve SOLO el código TypeScript limpio de `src/mundo.tsx`.
+"""
+    raw = generate_google_text(prompt, json_mode=False, prefer_pro=True)
+    mundo_tsx = re.sub(r"^```(?:tsx|ts|typescript)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
+    if "export const Mundo" not in mundo_tsx:
+        raise ValueError("Gemini no devolvió un mundo.tsx válido")
+    return {
+        "palabras_ts": palabras_ts,
+        "mundo_tsx": mundo_tsx,
+    }
 """
     raw = generate_google_text(prompt, json_mode=True, prefer_pro=True)
     parsed = json.loads(raw)
