@@ -34,9 +34,7 @@ jobs:
             const fs = require("fs");
             const p = JSON.parse(Buffer.from(process.env.PAYLOAD_B64, "base64").toString("utf8"));
             fs.writeFileSync("src/palabras.ts", p.palabras_ts);
-            fs.writeFileSync("src/base.ts", p.base_ts);
             fs.writeFileSync("src/mundo.tsx", p.mundo_tsx);
-            fs.writeFileSync("src/Fregona.tsx", p.fregona_tsx);
           '
           curl -sSL "${{ github.event.client_payload.audio_url }}" -o public/stickman/voz.wav
 
