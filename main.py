@@ -424,13 +424,14 @@ def animate_scene_with_gemini_video(
 
 
 def build_stickman_code_with_gemini(script_text: str, words: list[dict], total_dur: float) -> dict:
-    """Usa Vertex AI (gemini-2.5-flash) para generar palabras.ts y mundo.tsx en ~15s."""
+    """Usa Vertex AI (gemini-2.5-flash) para generar palabras.ts y mundo.tsx con tipos 100% exactos."""
     palabras_rows = ",\n  ".join(
         f'[{json.dumps(w["word"], ensure_ascii=False)}, {round(w["start"], 2)}, {round(w["end"], 2)}]'
         for w in words
     )
     palabras_ts = f"export const PALABRAS: [string, number, number][] = [\n  {palabras_rows},\n];\n"
     fin_sec = round(total_dur + 0.7, 2)
+    loop_sec = round(max(1.0, total_dur - 1.1), 2)
 
     prompt = f"""
 Genera ÚNICAMENTE el archivo TypeScript `src/mundo.tsx` (sin markdown) para Remotion + Three.js ('Estudio Stickman') basado en este guion de {total_dur:.2f}s.
@@ -441,21 +442,55 @@ GUION:
 PALABRAS Y TIEMPOS (s):
 {palabras_rows}
 
-REGLAS OBLIGATORIAS:
-1. Importa exactamente:
+REGLAS DE TIPOS TYPESCRIPT ESTRICTAS (PROHIBIDO INVENTAR PROPS O USAR TIPOS COMO FUNCIONES):
+1. IMPORTS EXACTOS:
    `import React from "react";`
    `import * as THREE from "three";`
-   `import {{ useThree }} from "@react-three/fiber";`
    `import {{ SALAS, Sala, V3, clamp, enSala, hash, lienzo, mix, pop, sale, suave, ROT_SALA }} from "./base";`
    `import {{ Pose, Stickman, cabezaDe, vivo }} from "./personaje";`
    `import {{ Cartel, Flexo, FrascoSangre, Lanceta, Libreta, Peana, Patente, Jeringuilla, Cubo }} from "./objetos";`
    `import {{ InfoSujeto, PlanoCualquiera, Sujetos, camaraPorPlanos }} from "./camara";`
-2. Usa SOLO las 4 salas definidas en `./base`: `"hospital"`, `"aula"`, `"estudio"`, `"clinica"`.
-3. Usa SOLO personajes válidos en `tipo`: `"soldado"`, `"ingeniero"`, `"mujer"`, `"vdlt"`, `"maestra"`, `"alumno"`, `"artesano"`, `"carrion"`, `"medico"`, `"paciente"`.
-4. Exporta `TT` (con `FIN: {fin_sec}`), `sujetos`, `PLANOS` (un plano cada ~2.2s, el último repite el primero para bucle), `camara`, `Entorno` y `Mundo`.
-5. Mantén `pointLight` intensity <= 2, `emissiveIntensity` <= 0.6 y carteles con `tam >= 115`.
 
-Devuelve SOLO el código TypeScript limpio de `src/mundo.tsx`.
+2. `V3`, `Sala` y `Pose` SON SOLO TIPOS DE TYPESCRIPT (`type V3 = [number, number, number]`). NUNCA escribas `V3(...)`, `Sala(...)` ni `Pose(...)`. Escribe tuplas literales `[0, 0, 0]`.
+
+3. PROPS EXACTAS DE CADA COMPONENTE (NO USES OTRAS):
+   - `<Cartel pos={{[0, 2.8, -3.9]}} ancho={{4.6}} alto={{1.1}} lineas={{["LINEA 1", "LINEA 2"]}} color="#181818" fondo="#f7f2e4" tam={{120}} />` (NO tiene prop `texto` ni `opacidad`, usa `lineas` array de strings).
+   - `<Peana pos={{[1.0, 0, 0.7]}} sube={{1}} />` (usa `sube`, NO `scale`).
+   - `<Libreta pos={{[0.4, 0.87, -0.7]}} rot={{[0, 0, 0]}} escala={{1}} />` (usa `escala`, NO `scale`).
+   - `<Lanceta pos={{[0.05, 0.87, -0.65]}} rot={{[Math.PI / 2, 0, 0]}} escala={{1}} brillo={{0}} />`
+   - `<FrascoSangre pos={{[-0.45, 0.85, -0.65]}} escala={{1}} />`
+   - `<Flexo pos={{[0.75, 0.83, -0.05]}} encendido={{0.1}} />`
+   - `<Cubo pos={{[0.8, 0, 0.2]}} tipo="simple" escala={{1}} />`
+   - `<Stickman id="actor1" tipo="ingeniero" pose={{vivo(pose, t, 1)}} />` -> `tipo` SOLO puede ser uno de: `"soldado" | "ingeniero" | "mujer" | "vdlt" | "maestra" | "alumno" | "artesano" | "carrion" | "medico" | "paciente"`.
+   - Para suelo, paredes y muebles define localmente:
+     `const Caja: React.FC<{{ p: V3; s: V3; color: number | string; rough?: number; nombre?: string }}> = ({{ p, s, color, rough = 0.7, nombre = "mueble" }}) => (<mesh position={{p}} castShadow receiveShadow userData={{{{ solido: nombre }}}}><boxGeometry args={{s}} /><meshStandardMaterial color={{color}} roughness={{rough}} /></mesh>);`
+     `const Suelo: React.FC<{{ ancho: number; fondo: number; z?: number; color?: number }}> = ({{ ancho, fondo, z = 0, color = 0xd8dfd8 }}) => (<mesh rotation={{[-Math.PI / 2, 0, 0]}} position={{[0, 0, z]}} receiveShadow><planeGeometry args={{[ancho, fondo]}} /><meshStandardMaterial color={{color}} roughness={{0.6}} /></mesh>);`
+     `const Pared: React.FC<{{ ancho: number; alto: number; z: number; color?: number }}> = ({{ ancho, alto, z, color = 0xdfe9e8 }}) => (<mesh position={{[0, alto / 2, z]}} receiveShadow userData={{{{ pared: true }}}}><planeGeometry args={{[ancho, alto]}} /><meshStandardMaterial color={{color}} roughness={{0.9}} /></mesh>);`
+
+4. `enSala(sala, p)` recibe EXACTAMENTE 2 argumentos: `(sala: Sala, p: V3)` y devuelve `THREE.Vector3`.
+
+5. `sujetos` ES UNA FUNCIÓN `(sala, id, t) => InfoSujeto`, NO UN OBJETO:
+   `const actor = (pose: Pose): InfoSujeto => ({{ p: cabezaDe(pose), mira: pose.giro + (pose.cabeza?.giro ?? 0) * 0.6, actor: true }});`
+   `const cosa = (p: V3, tam: number, mira = 0): InfoSujeto => ({{ p, tam, mira }});`
+   `export const sujetos: Sujetos = (sala, id, t) => {{ ... }};`
+   Usa SOLO las salas `"hospital"`, `"aula"`, `"estudio"`, `"clinica"`. Cubre cada `(sala, id)` que aparezca en `PLANOS` y al final devuelve `cosa([0, 1.5, 0], 3.5, 0)` como fallback seguro para no lanzar excepciones.
+
+6. `PLANOS`:
+   `export const PLANOS: PlanoCualquiera[] = [ ... ];`
+   Cada item tiene SOLO: `{{ t: 0.0, sala: "hospital", sujeto: "actor1", tipo: "entero", angulo: "izq", mov: "acercar" }}`.
+   Valores válidos:
+   - `tipo`: `"general" | "entero" | "medio" | "primer" | "detalle"`
+   - `angulo`: `"frente" | "izq" | "dcha" | "espalda"` (PROHIBIDO usar `mirada`).
+   - `mov`: `"acercar" | "alejar" | "rodearIzq" | "rodearDcha" | "quieto"`
+   El último plano en `t: {loop_sec}` repite el primer plano para hacer bucle.
+
+7. EXPORTS OBLIGATORIOS AL FINAL:
+   - `export const TT = {{ FIN: {fin_sec} }};`
+   - `export const camara = (t: number) => camaraPorPlanos(PLANOS, t, sujetos);`
+   - `export const Entorno: React.FC = () => (<><ambientLight intensity={{0.7}} /><directionalLight position={{[8, 12, 6]}} intensity={{1.6}} castShadow /><hemisphereLight args={{[0xfff4e0, 0x3a2c22, 0.5]}} /></>);`
+   - `export const Mundo: React.FC<{{ t: number }}> = ({{ t }}) => (<>{{(["hospital", "aula", "estudio", "clinica"] as Sala[]).map((s) => (<group key={{s}} position={{[0, 0, SALAS[s]]}} rotation={{[0, ROT_SALA, 0]}}>...</group>))}}</>);`
+
+Devuelve ÚNICAMENTE el código TypeScript limpio de `src/mundo.tsx`.
 """
     raw = generate_google_text(prompt, json_mode=False, prefer_pro=True)
     mundo_tsx = re.sub(r"^```(?:tsx|ts|typescript)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
@@ -465,7 +500,6 @@ Devuelve SOLO el código TypeScript limpio de `src/mundo.tsx`.
         "palabras_ts": palabras_ts,
         "mundo_tsx": mundo_tsx,
     }
-
 
 def generate_story_layered_scenes(
     codigo: str,
