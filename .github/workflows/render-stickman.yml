@@ -29,8 +29,14 @@ jobs:
           node -e '
             const fs = require("fs");
             const p = JSON.parse(Buffer.from(process.env.PAYLOAD_B64, "base64").toString("utf8"));
+            let mundo = p.mundo_tsx
+              .replace(/\bbrazoIzq\b/g, "brazoI")
+              .replace(/\bbrazoDch\b/g, "brazoD")
+              .replace(/\bpiernaIzq\b/g, "piernaI")
+              .replace(/\bpiernaDch\b/g, "piernaD")
+              .replace(/\bsentado\s*:\s*(true|false)\s*,?/g, "");
             fs.writeFileSync("src/palabras.ts", p.palabras_ts);
-            fs.writeFileSync("src/mundo.tsx", p.mundo_tsx);
+            fs.writeFileSync("src/mundo.tsx", mundo);
           '
           curl -sSL "${{ github.event.client_payload.audio_url }}" -o public/stickman/voz.wav
 
