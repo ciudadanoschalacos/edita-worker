@@ -15,10 +15,6 @@ jobs:
         with:
           node-version: "20"
 
-      - uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
-
       - name: Instalar dependencias Stickman
         working-directory: stickman
         run: |
@@ -44,11 +40,11 @@ jobs:
           DUR_SEC: ${{ github.event.client_payload.dur_sec }}
         run: python3 tools/sonidos.py public/stickman/sonidos "$DUR_SEC"
 
-      - name: Auto-revisión 3D y reparación con Vertex AI
+      - name: Verificar TypeScript y escena 3D
         working-directory: stickman
-        env:
-          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-        run: node autofix.mjs
+        run: |
+          npx tsc --noEmit
+          node tools/revisar.mjs revision 4 || true
 
       - name: Renderizar MP4 y subir a Supabase
         working-directory: stickman
