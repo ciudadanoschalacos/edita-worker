@@ -1,0 +1,61 @@
+name: Render Stickman 3D
+
+on:
+  repository_dispatch:
+    types: [render-stickman]
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: stickman/package.json
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Instalar dependencias Stickman
+        working-directory: stickman
+        run: npm ci
+
+      - name: Descargar voz y escribir archivos generados por Vertex AI
+        working-directory: stickman
+        env:
+          PAYLOAD_B64: ${{ github.event.client_payload.payload_b64 }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = JSON.parse(Buffer.from(process.env.PAYLOAD_B64, "base64").toString("utf8"));
+            fs.writeFileSync("src/palabras.ts", p.palabras_ts);
+            fs.writeFileSync("src/base.ts", p.base_ts);
+            fs.writeFileSync("src/mundo.tsx", p.mundo_tsx);
+            fs.writeFileSync("src/Fregona.tsx", p.fregona_tsx);
+          '
+          curl -sSL "${{ github.event.client_payload.audio_url }}" -o public/stickman/voz.wav
+
+      - name: Generar música y efectos CC0 propios
+        working-directory: stickman
+        env:
+          DUR_SEC: ${{ github.event.client_payload.dur_sec }}
+        run: python3 tools/sonidos.py public/stickman/sonidos "$DUR_SEC"
+
+      - name: Auto-revisión 3D y reparación con Vertex AI
+        working-directory: stickman
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+        run: node autofix.mjs
+
+      - name: Renderizar MP4 y subir a Supabase
+        working-directory: stickman
+        env:
+          CODIGO: ${{ github.event.client_payload.codigo }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node render.mjs
