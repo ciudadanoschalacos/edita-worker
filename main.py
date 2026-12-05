@@ -213,7 +213,7 @@ def generate_google_text(prompt: str, json_mode: bool = False, prefer_pro: bool 
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
             }
-            res = requests.post(url, headers=headers, json=payload, timeout=90)
+            res = requests.post(url, headers=headers, json=payload, timeout=180)
             if res.status_code == 200:
                 data = res.json()
                 candidates = data.get("candidates") or []
@@ -465,14 +465,6 @@ Devuelve SOLO el código TypeScript limpio de `src/mundo.tsx`.
         "palabras_ts": palabras_ts,
         "mundo_tsx": mundo_tsx,
     }
-"""
-    raw = generate_google_text(prompt, json_mode=True, prefer_pro=True)
-    parsed = json.loads(raw)
-    for k in ("base_ts", "mundo_tsx", "fregona_tsx"):
-        if k not in parsed or not str(parsed[k]).strip():
-            raise ValueError(f"Gemini no devolvió la llave requerida: {k}")
-    parsed["palabras_ts"] = palabras_ts
-    return parsed
 
 
 def generate_story_layered_scenes(
